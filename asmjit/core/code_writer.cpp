@@ -190,6 +190,36 @@ bool CodeWriterUtils::encode_offset32(uint32_t* dst, int64_t offset64, const Off
       return true;
     }
 
+    case OffsetType::kRISCV_B: {
+      // Sanity checks.
+      if (format.value_size() != 4 || bit_count != 12 || bit_shift != 0 || discard_lsb != 1) {
+        return false;
+      }
+
+      uint32_t imm_12 = (value & 0x800u) << 20;
+      uint32_t imm_11 = (value & 0x400u) >> 3;
+      uint32_t imm_10_5 = (value & 0x3F0u) << 21;
+      uint32_t imm_4_1 = (value & 0x00Fu) << 8;
+
+      *dst = imm_12 | imm_11 | imm_10_5 | imm_4_1;
+      return true;
+    }
+
+    case OffsetType::kRISCV_J: {
+      // Sanity checks.
+      if (format.value_size() != 4 || bit_count != 20 || bit_shift != 0 || discard_lsb != 1) {
+        return false;
+      }
+
+      uint32_t imm_20 = (value & 0x80000u) << 12;
+      uint32_t imm_10_1 = (value & 0x003FFu) << 21;
+      uint32_t imm_11 = (value & 0x00400u) << 10;
+      uint32_t imm_19_12 = (value & 0x7F800u) << 1;
+
+      *dst = imm_20 | imm_10_1 | imm_11 | imm_19_12;
+      return true;
+    }
+
     default:
       return false;
   }

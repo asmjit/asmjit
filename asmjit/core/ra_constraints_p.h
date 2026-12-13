@@ -50,6 +50,17 @@ public:
         return Error::kOk;
       }
 
+      case Arch::kRISCV32:
+      case Arch::kRISCV64: {
+        // Zero, link register, stack pointer, global pointer, thread pointer, and two scratch registers
+        // are never allocated.
+        _available_regs[RegGroup::kGp] = 0xFFFFFFFFu & ~axl::bit_mask<RegMask>(0u, 1u, 2u, 3u, 4u, 5u, 6u);
+        _available_regs[RegGroup::kVec] = 0;
+        _available_regs[RegGroup::kMask] = 0;
+        _available_regs[RegGroup::kExtra] = 0;
+        return Error::kOk;
+      }
+
       default:
         return make_error(Error::kInvalidArch);
     }

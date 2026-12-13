@@ -1,0 +1,121 @@
+name: "Gate"
+
+# Merge gate: build and run the full asmjit test-suite on x86_64, aarch64 and
+# riscv64. To make it block merges, open the repository settings and create a
+# branch ruleset:
+#   Settings -> Rules -> Rulesets -> New branch ruleset
+#     Target branches: include "master" (or "main")
+#     Rule: "Require status checks to pass" -> add the check "gate"
+# Only checks produced by pull_request/push runs are offered by GitHub, which
+# is why this workflow must not rely on workflow_dispatch.
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  x86_64:
+    name: "x86_64"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: "Install qemu-user"
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-user-static
+
+      - name: "Configure"
+        run: |
+          cmake -S . -B build/x86_64 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DASMJIT_STATIC=ON \
+            -DASMJIT_TEST=ON
+
+      - name: "Build"
+        run: cmake --build build/x86_64 -j"$(nproc)"
+
+      - name: "Test (qemu-x86_64)"
+        run: qemu-x86_64-static build/x86_64/asmjit_test_runner --no-color
+
+  aarch64:
+    name: "aarch64"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: "Install cross toolchain and qemu-user"
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            g++-aarch64-linux-gnu qemu-user-static
+
+      - name: "Configure"
+        run: |
+          cmake -S . -B build/aarch64 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc \
+            -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++ \
+            -DCMAKE_EXE_LINKER_FLAGS=-static \
+            -DASMJIT_STATIC=ON \
+            -DASMJIT_TEST=ON
+
+      - name: "Build"
+        run: cmake --build build/aarch64 -j"$(nproc)"
+
+      - name: "Test (qemu-aarch64)"
+        run: qemu-aarch64-static build/aarch64/asmjit_test_runner --no-color
+
+  riscv64:
+    name: "riscv64"
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: "Install cross toolchain and qemu-user"
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            g++-riscv64-linux-gnu qemu-user-static
+
+      - name: "Configure"
+        run: |
+          cmake -S . -B build/riscv64 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=riscv64-linux-gnu-gcc \
+            -DCMAKE_CXX_COMPILER=riscv64-linux-gnu-g++ \
+            -DCMAKE_EXE_LINKER_FLAGS=-static \
+            -DASMJIT_STATIC=ON \
+            -DASMJIT_TEST=ON
+
+      - name: "Build"
+        run: cmake --build build/riscv64 -j"$(nproc)"
+
+      - name: "Test (qemu-riscv64)"
+        run: qemu-riscv64-static build/riscv64/asmjit_test_runner --no-color
+
+  gate:
+    name: "gate"
+    runs-on: ubuntu-24.04
+    needs: [x86_64, aarch64, riscv64]
+    if: always()
+    steps:
+      - name: "Check results"
+        run: |
+          echo "x86_64=${{ needs.x86_64.result }}"
+          echo "aarch64=${{ needs.aarch64.result }}"
+          echo "riscv64=${{ needs.riscv64.result }}"
+          if [ "${{ needs.x86_64.result }}" != "success" ] || \
+             [ "${{ needs.aarch64.result }}" != "success" ] || \
+             [ "${{ needs.riscv64.result }}" != "success" ]; then
+            echo "::error::Tri-arch gate failed"
+            exit 1
+          fi

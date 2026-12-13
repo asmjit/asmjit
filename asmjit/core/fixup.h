@@ -104,8 +104,17 @@ enum class OffsetType : uint8_t {
   //! in a 32-bit word.
   kAArch32_1To24At0_0At24,
 
+  // RISC-V Specific Offset Formats
+  // ------------------------------
+
+  //! RISC-V B-type immediate: `imm[12|10:5] ... imm[4:1|11]` with a zero least significant bit.
+  kRISCV_B,
+
+  //! RISC-V J-type immediate: `imm[20|10:1|11|19:12]` with a zero least significant bit.
+  kRISCV_J,
+
   //! Maximum value of `OffsetFormatType`.
-  kMaxValue = kAArch32_1To24At0_0At24
+  kMaxValue = kRISCV_J
 };
 
 //! Provides information about formatting offsets, absolute addresses, or their parts. Offset format is used by both
