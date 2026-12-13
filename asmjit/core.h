@@ -223,6 +223,7 @@ namespace asmjit {
 //!
 //!   - \ref ASMJIT_NO_X86 - Disables both X86 and X86_64 backends.
 //!   - \ref ASMJIT_NO_AARCH64 - Disables AArch64 backend.
+//!   - \ref ASMJIT_NO_RISCV - Disables RV32 and RV64 backends.
 //!   - \ref ASMJIT_NO_FOREIGN - Disables the support for foreign architecture backends, only keeps a native backend.
 //!     For example if your target is X86, `ASMJIT_NO_FOREIGN` would disable every backend but X86.
 //!

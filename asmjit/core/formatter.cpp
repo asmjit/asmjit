@@ -25,6 +25,10 @@
   #include <asmjit/arm/a64_formatter_p.h>
 #endif
 
+#if !defined(ASMJIT_NO_RISCV)
+  #include <asmjit/riscv/riscv_formatter_p.h>
+#endif
+
 ASMJIT_BEGIN_NAMESPACE
 
 #if defined(ASMJIT_NO_COMPILER)
@@ -191,6 +195,12 @@ Error format_register(
   }
 #endif
 
+#if !defined(ASMJIT_NO_RISCV)
+  if (Environment::is_family_riscv(arch)) {
+    return riscv::FormatterInternal::format_register(sb, format_flags, emitter, arch, reg_type, reg_id);
+  }
+#endif
+
   return make_error(Error::kInvalidArch);
 }
 
@@ -210,6 +220,12 @@ Error format_operand(
 #if !defined(ASMJIT_NO_AARCH64)
   if (Environment::is_family_arm(arch)) {
     return arm::FormatterInternal::format_operand(sb, format_flags, emitter, arch, op);
+  }
+#endif
+
+#if !defined(ASMJIT_NO_RISCV)
+  if (Environment::is_family_riscv(arch)) {
+    return riscv::FormatterInternal::format_operand(sb, format_flags, emitter, arch, op);
   }
 #endif
 
@@ -316,6 +332,12 @@ Error format_instruction(
 #if !defined(ASMJIT_NO_AARCH64)
   if (Environment::is_family_aarch64(arch)) {
     return a64::FormatterInternal::format_instruction(sb, format_flags, emitter, arch, inst, operands);
+  }
+#endif
+
+#if !defined(ASMJIT_NO_RISCV)
+  if (Environment::is_family_riscv(arch)) {
+    return riscv::FormatterInternal::format_instruction(sb, format_flags, emitter, arch, inst, operands);
   }
 #endif
 

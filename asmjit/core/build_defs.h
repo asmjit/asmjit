@@ -104,6 +104,12 @@
 #define ASMJIT_NO_AARCH64
 #undef ASMJIT_NO_AARCH64
 
+//! \def ASMJIT_NO_RISCV
+//!
+//! Disables RISC-V backends.
+#define ASMJIT_NO_RISCV
+#undef ASMJIT_NO_RISCV
+
 //! \def ASMJIT_NO_SHM_OPEN
 //!
 //! Disables the use of `shm_open` on all targets even when it's supported.
@@ -311,6 +317,10 @@
     #if ASMJIT_TARGET_ARCH_ARM != 64 && !defined(ASMJIT_NO_AARCH64)
       #define ASMJIT_NO_AARCH64
     #endif
+
+    #if ASMJIT_TARGET_ARCH_RISCV == 0 && !defined(ASMJIT_NO_RISCV)
+      #define ASMJIT_NO_RISCV
+    #endif
   #endif
 
   #if ASMJIT_TARGET_ARCH_X86 != 0 && !defined(ASMJIT_NO_X86)
@@ -318,6 +328,10 @@
   #endif
 
   #if ASMJIT_TARGET_ARCH_ARM == 64 && !defined(ASMJIT_NO_AARCH64)
+    #define ASMJIT_HAS_HOST_BACKEND
+  #endif
+
+  #if ASMJIT_TARGET_ARCH_RISCV != 0 && !defined(ASMJIT_NO_RISCV)
     #define ASMJIT_HAS_HOST_BACKEND
   #endif
 

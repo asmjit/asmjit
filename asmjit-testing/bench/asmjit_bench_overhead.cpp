@@ -126,6 +126,21 @@ static ASMJIT_INLINE void compile_raw_func(CompilerT& cc) {
 }
 #endif
 
+#if ASMJIT_TARGET_ARCH_RISCV != 0 && !defined(ASMJIT_NO_RISCV)
+template<typename EmitterT>
+static ASMJIT_INLINE void emit_raw_func(EmitterT& emitter) {
+  emitter.addi(riscv::zero, riscv::zero, 0);
+  emitter.ret();
+}
+
+template<typename CompilerT>
+static ASMJIT_INLINE void compile_raw_func(CompilerT& cc) {
+  riscv::Gp gp = cc.new_gp32();
+  cc.addi(gp, riscv::zero, 0);
+  cc.ret(gp);
+}
+#endif
+
 #if defined(ASMJIT_HAS_HOST_BACKEND)
 template<typename EmitterClass>
 struct EmitterInitBenchmark : public ZeroBench::Benchmark {
