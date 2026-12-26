@@ -11,7 +11,7 @@
 
 ASMJIT_BEGIN_SUB_NAMESPACE(axl)
 
-//! \addtogroup asmjit_axl
+//! \addtogroup axl
 //! \{
 
 //! Enhanced array similar to `std::array<T, N>`, with extended features, like the possibility

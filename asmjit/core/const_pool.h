@@ -152,7 +152,7 @@ public:
         return nullptr;
       }
 
-      node = new(axl::PlacementNew{node}) Node(offset, shared);
+      node = axl::inplace_new<Node>(node, offset, shared);
       memcpy(node->data(), data, size);
       return node;
     }

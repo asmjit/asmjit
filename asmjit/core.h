@@ -1956,7 +1956,7 @@ namespace asmjit {
 //! Dual mapping is provided by both \ref VirtMem and \ref JitAllocator.
 
 
-//! \defgroup asmjit_axl Auxiliary Library
+//! \defgroup axl Auxiliary Library
 //! \brief Provides arena allocator & containers, string, and many other low-level utility functions used across AsmJit.
 //!
 //! ### Overview

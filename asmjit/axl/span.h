@@ -10,7 +10,7 @@
 
 ASMJIT_BEGIN_NAMESPACE
 
-//! \addtogroup asmjit_axl
+//! \addtogroup axl
 //! \{
 
 //! Forward iterator to avoid including `<iterator>` header for iteration over arrays, specialized for AsmJit use.

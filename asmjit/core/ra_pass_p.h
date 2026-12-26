@@ -303,11 +303,11 @@ public:
 
   [[nodiscard]]
   ASMJIT_INLINE RAInst* new_ra_inst(InstRWFlags inst_rw_flags, RATiedFlags flags, uint32_t tied_reg_count, const RARegMask& clobbered_regs) noexcept {
-    void* p = arena().alloc_oneshot(RAInst::size_of(tied_reg_count));
-    if (ASMJIT_UNLIKELY(!p)) {
+    void* inst_storage = arena().alloc_oneshot(RAInst::size_of(tied_reg_count));
+    if (ASMJIT_UNLIKELY(inst_storage == nullptr)) {
       return nullptr;
     }
-    return new(axl::PlacementNew{p}) RAInst(inst_rw_flags, flags, tied_reg_count, clobbered_regs);
+    return axl::inplace_new<RAInst>(inst_storage, inst_rw_flags, flags, tied_reg_count, clobbered_regs);
   }
 
   [[nodiscard]]

@@ -251,8 +251,8 @@ Error BaseCompiler::new_virt_reg(Out<VirtReg*> out, TypeId type_id, OperandSigna
     return report_error(make_error(Error::kOutOfMemory));
   }
 
-  void* virt_reg_ptr = _builder_arena.alloc_oneshot(axl::Arena::aligned_size_of<VirtReg>());
-  if (ASMJIT_UNLIKELY(!virt_reg_ptr)) {
+  void* virt_reg_storage = _builder_arena.alloc_oneshot(axl::Arena::aligned_size_of<VirtReg>());
+  if (ASMJIT_UNLIKELY(virt_reg_storage == nullptr)) {
     return report_error(make_error(Error::kOutOfMemory));
   }
 
@@ -260,7 +260,7 @@ Error BaseCompiler::new_virt_reg(Out<VirtReg*> out, TypeId type_id, OperandSigna
   uint32_t alignment_log2 = 31 - axl::clz(axl::min<uint32_t>(size, 64) | 1u);
 
   VirtRegFlags flags = VirtReg::_flags_from_alignment_log2(alignment_log2);
-  VirtReg* virt_reg = new(axl::PlacementNew{virt_reg_ptr}) VirtReg(signature.reg_type(), flags, Operand::virt_index_to_virt_id(uint32_t(index)), size, type_id);
+  VirtReg* virt_reg = axl::inplace_new<VirtReg>(virt_reg_storage, signature.reg_type(), flags, Operand::virt_index_to_virt_id(uint32_t(index)), size, type_id);
 
 #ifndef ASMJIT_NO_LOGGING
   if (name && name[0] != '\0') {
@@ -515,7 +515,7 @@ Error BaseCompiler::new_jump_node(Out<JumpNode*> out, InstId inst_id, InstOption
   }
 
   uint32_t op_count = 1;
-  node = new(axl::PlacementNew{node}) JumpNode(inst_id, inst_options, op_count, annotation);
+  node = axl::inplace_new<JumpNode>(node, inst_id, inst_options, op_count, annotation);
   node->set_op(0, o0);
   node->reset_op_range(op_count, JumpNode::kBaseOpCapacity);
 

@@ -11,7 +11,7 @@
 
 ASMJIT_BEGIN_SUB_NAMESPACE(axl)
 
-//! \addtogroup asmjit_axl
+//! \addtogroup axl
 //! \{
 
 //! A helper class used by \ref ArenaString implementation.

@@ -12,7 +12,7 @@
 
 ASMJIT_BEGIN_SUB_NAMESPACE(axl)
 
-//! \addtogroup asmjit_axl
+//! \addtogroup axl
 //! \{
 
 //! Inplace string - only useful for strings that would never exceed `N` characters; always null-terminated.

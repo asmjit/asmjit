@@ -499,8 +499,8 @@ Error CodeHolder::new_section(Out<Section*> section_out, const char* name, size_
   ASMJIT_PROPAGATE(_sections.reserve_additional(_arena));
   ASMJIT_PROPAGATE(_sections_by_order.reserve_additional(_arena));
 
-  Section* section = _arena.alloc_oneshot<Section>();
-  if (ASMJIT_UNLIKELY(!section)) {
+  void* section_storage = _arena.alloc_oneshot<Section>();
+  if (ASMJIT_UNLIKELY(section_storage == nullptr)) {
     return make_error(Error::kOutOfMemory);
   }
 
@@ -508,7 +508,7 @@ Error CodeHolder::new_section(Out<Section*> section_out, const char* name, size_
     alignment = 1u;
   }
 
-  section = new(axl::PlacementNew{section}) Section(Span<const char>(name, name_size), section_id, flags, Globals::kNoSectionOffset, alignment, order);
+  Section* section = axl::inplace_new<Section>(section_storage, Span<const char>(name, name_size), section_id, flags, Globals::kNoSectionOffset, alignment, order);
   size_t insert_position = axl::lower_bound(_sections_by_order.span(), section, [](const Section* a, const Section* b) {
     return a->comparable_id() < b->comparable_id();
   });

@@ -11,7 +11,7 @@
 
 ASMJIT_BEGIN_SUB_NAMESPACE(axl)
 
-//! \addtogroup asmjit_axl
+//! \addtogroup axl
 //! \{
 
 //! Arena usage.
@@ -382,7 +382,7 @@ public:
     if (ASMJIT_UNLIKELY(!p)) {
       return nullptr;
     }
-    return new(PlacementNew{p}) T();
+    return inplace_new<T>(p);
   }
 
   //! Like `new(std::nothrow) T(...)`, but allocated by `Arena`.
@@ -393,7 +393,7 @@ public:
     if (ASMJIT_UNLIKELY(!p)) {
       return nullptr;
     }
-    return new(PlacementNew{p}) T(forward<Args>(args)...);
+    return inplace_new<T>(p, forward<Args>(args)...);
   }
 
   //! Helper to duplicate data.

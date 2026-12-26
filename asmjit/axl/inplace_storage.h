@@ -10,7 +10,7 @@
 
 ASMJIT_BEGIN_SUB_NAMESPACE(axl)
 
-//! \addtogroup asmjit_axl
+//! \addtogroup axl
 //! \{
 
 //! Inline storage that can be used as an underlying storage for arenas and containers.

@@ -11,7 +11,7 @@
 
 ASMJIT_BEGIN_NAMESPACE
 
-//! \addtogroup asmjit_axl
+//! \addtogroup axl
 //! \{
 
 // Memory Utilities - Aligned / Unaligned Memory Access
