@@ -513,7 +513,7 @@ static inline JitAllocatorPrivateImpl* JitAllocator_new_impl(const JitAllocator:
   }
 
   JitAllocatorPool* pools = reinterpret_cast<JitAllocatorPool*>((uint8_t*)p + sizeof(JitAllocatorPrivateImpl));
-  JitAllocatorPrivateImpl* impl = new(axl::PlacementNew{p}) JitAllocatorPrivateImpl(pools, pool_count);
+  JitAllocatorPrivateImpl* impl = axl::inplace_new<JitAllocatorPrivateImpl>(p, pools, pool_count);
 
   impl->options = options;
   impl->block_size = block_size;
@@ -532,15 +532,16 @@ static inline JitAllocatorPrivateImpl* JitAllocator_new_impl(const JitAllocator:
   }
 
   for (size_t pool_id = 0; pool_id < pool_count; pool_id++) {
-    new(axl::PlacementNew{&pools[pool_id]}) JitAllocatorPool(granularity << pool_id);
+    axl::inplace_new<JitAllocatorPool>(&pools[pool_id], granularity << pool_id);
   }
 
   return impl;
 }
 
 static ASMJIT_INLINE void JitAllocator_destroy_impl(JitAllocatorPrivateImpl* impl) noexcept {
-  impl->~JitAllocatorPrivateImpl();
-  axl::mem_free(impl);
+  void* impl_storage = static_cast<void*>(impl);
+  axl::inplace_delete(*impl);
+  axl::mem_free(impl_storage);
 }
 
 static ASMJIT_INLINE size_t JitAllocator_size_to_pool_id(const JitAllocatorPrivateImpl* impl, size_t size) noexcept {
@@ -709,10 +710,10 @@ static Error JitAllocator_new_block(JitAllocatorPrivateImpl* impl, JitAllocatorB
 
   uint32_t area_size = uint32_t(block_size >> pool->granularity_log2);
   uint32_t bit_word_count = (area_size + kBitWordSizeInBits - 1u) / kBitWordSizeInBits;
-  uint8_t* block_ptr = axl::mem_alloc<uint8_t>(sizeof(JitAllocatorBlock) + size_t(bit_word_count) * 2u * sizeof(BitWord));
+  uint8_t* block_storage = axl::mem_alloc<uint8_t>(sizeof(JitAllocatorBlock) + size_t(bit_word_count) * 2u * sizeof(BitWord));
 
   // Out of memory...
-  if (ASMJIT_UNLIKELY(block_ptr == nullptr)) {
+  if (ASMJIT_UNLIKELY(block_storage == nullptr)) {
     if (axl::test(impl->options, JitAllocatorOptions::kUseDualMapping)) {
       (void)VirtMem::release_dual_mapping(virt_mem, block_size);
     }
@@ -728,8 +729,8 @@ static Error JitAllocator_new_block(JitAllocatorPrivateImpl* impl, JitAllocatorB
     JitAllocator_fill_pattern(virt_mem.rw, impl->fill_pattern, block_size);
   }
 
-  BitWord* bit_words = reinterpret_cast<BitWord*>(block_ptr + sizeof(JitAllocatorBlock));
-  *dst = new(axl::PlacementNew{block_ptr}) JitAllocatorBlock(pool, virt_mem, block_size, block_flags, bit_words, bit_words + bit_word_count, area_size);
+  BitWord* bit_words = reinterpret_cast<BitWord*>(block_storage + sizeof(JitAllocatorBlock));
+  *dst = axl::inplace_new<JitAllocatorBlock>(block_storage, pool, virt_mem, block_size, block_flags, bit_words, bit_words + bit_word_count, area_size);
   return Error::kOk;
 }
 

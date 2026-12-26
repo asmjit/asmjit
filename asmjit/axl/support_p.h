@@ -13,7 +13,7 @@
 ASMJIT_BEGIN_SUB_NAMESPACE(axl)
 
 //! \cond INTERNAL
-//! \addtogroup asmjit_axl
+//! \addtogroup axl
 //! \{
 
 class BitWordMutator {

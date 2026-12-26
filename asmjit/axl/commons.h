@@ -18,10 +18,17 @@
   #include <x86intrin.h>
 #endif
 
+// Output Parameter Decorator
+// ==========================
+
 ASMJIT_BEGIN_NAMESPACE
 
-//! \addtogroup asmjit_axl
+//! \addtogroup axl
 //! \{
+
+//! Contains support classes and functions that may be used by AsmJit source and header files. Anything defined
+//! here is considered internal and should not be used outside of AsmJit and related projects like AsmTK.
+namespace axl {}
 
 //! Output parameter.
 template<typename T>
@@ -43,9 +50,103 @@ public:
   ASMJIT_INLINE_NODEBUG T* operator->() const noexcept { return &_val; }
 };
 
-//! Contains support classes and functions that may be used by AsmJit source and header files. Anything defined
-//! here is considered internal and should not be used outside of AsmJit and related projects like AsmTK.
-namespace axl {
+ASMJIT_END_NAMESPACE
+
+//! \}
+
+// Placement New / Delete
+// ======================
+
+ASMJIT_BEGIN_SUB_NAMESPACE(axl)
+
+//! \addtogroup axl
+//! \{
+
+//! Helper to implement placement new/delete without relying on `<new>` header.
+struct PlacementNew { void* ptr; };
+
+//! \}
+
+ASMJIT_END_SUB_NAMESPACE
+
+//! \cond INTERNAL
+//! \addtogroup axl
+//! \{
+
+//! Implementation of a placement new so we don't have to depend on `<new>`.
+ASMJIT_INLINE_NODEBUG void* operator new(size_t, const asmjit::axl::PlacementNew& p) noexcept {
+#if defined(_MSC_VER) && !defined(__clang__)
+  __assume(p.ptr != nullptr); // Otherwise MSVC would emit a nullptr check.
+#endif
+  return p.ptr;
+}
+
+//! Implementation of a placement delete (nop) so we don't have to depend on <new>.
+ASMJIT_INLINE_NODEBUG void operator delete(void*, [[maybe_unused]] const asmjit::axl::PlacementNew& p) noexcept {}
+
+//! \}
+//! \endcond
+
+ASMJIT_BEGIN_SUB_NAMESPACE(axl)
+
+//! \addtogroup axl
+//! \{
+
+// Standard Utilities
+// ==================
+
+// These allow to use these concepts without the need to include <utility> header.
+
+template<typename T>
+[[nodiscard]]
+ASMJIT_INLINE_CONSTEXPR std::remove_reference_t<T>&& move(T&& v) noexcept { return static_cast<std::remove_reference_t<T>&&>(v); }
+
+template<typename T>
+[[nodiscard]]
+ASMJIT_INLINE_CONSTEXPR T&& forward(std::remove_reference_t<T>& v) noexcept { return static_cast<T&&>(v); }
+
+template<typename T>
+[[nodiscard]]
+ASMJIT_INLINE_CONSTEXPR T&& forward(std::remove_reference_t<T>&& v) noexcept {
+  static_assert(!std::is_lvalue_reference_v<T>, "Cannot forward an rvalue as an lvalue");
+  return static_cast<T&&>(v);
+}
+
+// Swap
+// ====
+
+template<typename T>
+ASMJIT_INLINE_NODEBUG void swap(T& t1, T& t2) noexcept {
+  T temp(move(t1));
+  t1 = move(t2);
+  t2 = move(temp);
+}
+
+// Inplace New / Delete
+// ====================
+
+//! Constructs an instance in place (calls its constructor) with optional `constructor_args`.
+template<typename T, typename... Args>
+static ASMJIT_INLINE T* inplace_new(void* storage, Args&&... constructor_args) noexcept {
+  // Only needed by MSVC as otherwise it could generate null-pointer check before calling the constructor. If the
+  // assumption is used with GCC or Clang it would emit a "-Wtautological-undefined-compare" warning so we really
+  // have to only enable this for compilers that don't have the necessary diagnostics to remove the nullptr check.
+#if defined(_MSC_VER) && !defined(__clang__)
+  ASMJIT_ASSUME(&storage != nullptr);
+#endif
+
+  return new(PlacementNew{storage}) T(forward<Args>(constructor_args)...);
+}
+//! Destroys an instance in place (calls its destructor).
+template<typename T>
+static ASMJIT_INLINE void inplace_delete(T& instance) noexcept {
+  // The same reasons as `inplace_new`.
+#if defined(_MSC_VER) && !defined(__clang__)
+  ASMJIT_ASSUME(&instance != nullptr);
+#endif
+
+  instance.~T();
+}
 
 // Overflow Flag
 // =============
@@ -65,12 +166,6 @@ enum class ByteOrder {
   kNative = kIsLittleEndian ? kLE : kBE,
   kSwapped = kIsBigEndian ? kLE : kBE
 };
-
-// Placement New (Type)
-// ====================
-
-//! Helper to implement placement new/delete without relying on `<new>` header.
-struct PlacementNew { void* ptr; };
 
 // Globals Constants
 // =================
@@ -102,33 +197,6 @@ inline constexpr uint32_t kGrowThreshold = 1024u * 1024u * 16u;
 //!
 //! Which yields 30 on 32-bit arch and 61 on 64-bit arch. The final value was adjusted by +1 for safety reasons.
 inline constexpr uint32_t kMaxTreeHeight = (sizeof(void*) < 8 ? 30 : 61) + 1;
-
-// Standard Utilities
-// ==================
-
-// These allow to use these concepts without the need to include <utility> header.
-
-template<typename T>
-[[nodiscard]]
-ASMJIT_INLINE_CONSTEXPR std::remove_reference_t<T>&& move(T&& v) noexcept { return static_cast<std::remove_reference_t<T>&&>(v); }
-
-template<typename T>
-[[nodiscard]]
-ASMJIT_INLINE_CONSTEXPR T&& forward(std::remove_reference_t<T>& v) noexcept { return static_cast<T&&>(v); }
-
-template<typename T>
-[[nodiscard]]
-ASMJIT_INLINE_CONSTEXPR T&& forward(std::remove_reference_t<T>&& v) noexcept {
-  static_assert(!std::is_lvalue_reference_v<T>, "Cannot forward an rvalue as an lvalue");
-  return static_cast<T&&>(v);
-}
-
-template<typename T>
-ASMJIT_INLINE_NODEBUG void swap(T& t1, T& t2) noexcept {
-  T temp(move(t1));
-  t1 = move(t2);
-  t2 = move(temp);
-}
 
 // Standard Types
 // ==============
@@ -1360,25 +1428,5 @@ static ASMJIT_INLINE_CONSTEXPR uint32_t unpack_u32_at_1(T x) noexcept {
 //! \}
 
 ASMJIT_END_NAMESPACE
-
-//! \cond INTERNAL
-
-//! \addtogroup asmjit_axl
-//! \{
-
-//! Implementation of a placement new so we don't have to depend on `<new>`.
-ASMJIT_INLINE_NODEBUG void* operator new(size_t, const asmjit::axl::PlacementNew& p) noexcept {
-#if defined(_MSC_VER) && !defined(__clang__)
-  __assume(p.ptr != nullptr); // Otherwise MSVC would emit a nullptr check.
-#endif
-  return p.ptr;
-}
-
-//! Implementation of a placement delete (nop) so we don't have to depend on <new>.
-ASMJIT_INLINE_NODEBUG void operator delete(void*, const asmjit::axl::PlacementNew&) noexcept {}
-
-//! \}
-
-//! \endcond
 
 #endif // ASMJIT_AXL_COMMONS_H_INCLUDED

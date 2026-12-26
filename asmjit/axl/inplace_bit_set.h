@@ -12,7 +12,7 @@
 
 ASMJIT_BEGIN_SUB_NAMESPACE(axl)
 
-//! \addtogroup asmjit_axl
+//! \addtogroup axl
 //! \{
 
 //! Inline bit-array that uses a fixed storage.

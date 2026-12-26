@@ -11,7 +11,7 @@
 
 ASMJIT_BEGIN_SUB_NAMESPACE(axl)
 
-//! \addtogroup asmjit_axl
+//! \addtogroup axl
 //! \{
 
 template<size_t IndexN, size_t StrN, typename IndexT = std_uint_t<(StrN < 256) ? 1 : (StrN < 65535) ? 2 : 4>>

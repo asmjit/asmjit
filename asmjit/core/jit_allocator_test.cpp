@@ -115,7 +115,7 @@ public:
       .message("Address [%p:%p] collides with a newly allocated [%p:%p]\n", record->addr, record->addr + record->size, ptr, ptr + size);
 
     uint64_t pattern = _rng.next_uint64();
-    record = new(axl::PlacementNew{_record_pool.alloc(_arena)}) Record(rx_ptr, rw_ptr, size, pattern);
+    record = axl::inplace_new<Record>(_record_pool.alloc(_arena), rx_ptr, rw_ptr, size, pattern);
     EXPECT_NOT_NULL(record);
 
     {

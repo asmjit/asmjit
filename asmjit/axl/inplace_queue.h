@@ -10,7 +10,7 @@
 
 ASMJIT_BEGIN_SUB_NAMESPACE(axl)
 
-//! \addtogroup asmjit_axl
+//! \addtogroup axl
 //! \{
 
 //! Inplace queue backed by a fixed storage - cannot hold more items than the storage capacity provides.

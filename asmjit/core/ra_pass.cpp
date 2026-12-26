@@ -1434,7 +1434,7 @@ ASMJIT_FAVOR_SPEED Error BaseRAPass::init_global_live_spans() noexcept {
       }
 
       for (size_t phys_id = 0; phys_id < phys_count; phys_id++) {
-        new(axl::PlacementNew{&live_spans[phys_id]}) RALiveSpans();
+        axl::inplace_new<RALiveSpans>(&live_spans[phys_id]);
       }
     }
 

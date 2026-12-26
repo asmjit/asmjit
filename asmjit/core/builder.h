@@ -266,7 +266,7 @@ public:
       return report_error(make_error(Error::kOutOfMemory));
     }
 
-    out = new(axl::PlacementNew{ptr}) T(axl::forward<Args>(args)...);
+    out = axl::inplace_new<T>(ptr, axl::forward<Args>(args)...);
     return Error::kOk;
   }
 
@@ -285,7 +285,7 @@ public:
       return report_error(make_error(Error::kOutOfMemory));
     }
 
-    out = new(axl::PlacementNew{ptr}) T(axl::forward<Args>(args)...);
+    out = axl::inplace_new<T>(ptr, axl::forward<Args>(args)...);
     return Error::kOk;
   }
 
@@ -297,7 +297,7 @@ public:
       return make_error(Error::kOutOfMemory);
     }
 
-    out = new(axl::PlacementNew{ptr}) T(axl::forward<Args>(args)...);
+    out = axl::inplace_new<T>(ptr, axl::forward<Args>(args)...);
     return Error::kOk;
   }
 

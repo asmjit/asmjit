@@ -13,7 +13,7 @@ ASMJIT_BEGIN_SUB_NAMESPACE(axl)
 
 namespace {
 
-//! \addtogroup asmjit_axl
+//! \addtogroup axl
 //! \{
 
 // ASCII Utilities

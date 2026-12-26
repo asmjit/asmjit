@@ -66,7 +66,7 @@ Error BaseBuilder::new_inst_node(Out<InstNode*> out, InstId inst_id, InstOptions
     return report_error(make_error(Error::kOutOfMemory));
   }
 
-  out = new(axl::PlacementNew{ptr}) InstNode(inst_id, inst_options, op_count, op_capacity);
+  out = axl::inplace_new<InstNode>(ptr, inst_id, inst_options, op_count, op_capacity);
   return Error::kOk;
 }
 
@@ -651,7 +651,7 @@ Error BaseBuilder::_emit(InstId inst_id, const Operand_& o0, const Operand_& o1,
     return report_error(make_error(Error::kOutOfMemory));
   }
 
-  InstNode* node = new(axl::PlacementNew{ptr}) InstNode(inst_id, options, op_count, op_capacity);
+  InstNode* node = axl::inplace_new<InstNode>(ptr, inst_id, options, op_count, op_capacity);
   node->set_extra_reg(extra_reg());
   node->set_op(0, o0);
   node->set_op(1, o1);
