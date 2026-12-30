@@ -244,9 +244,9 @@ TEST_CASE(core_jit_allocator_alloc_relese) {
     { "kFillUnusedMemory"                          , Opt::kFillUnusedMemory, 0, 0 },
     { "kImmediateRelease"                          , Opt::kImmediateRelease, 0, 0 },
     { "kDisableInitialPadding"                     , Opt::kDisableInitialPadding, 0, 0 },
-    { "kUseLargePages"                             , Opt::kUseLargePages, 0, 0 },
-    { "kUseLargePages | kFillUnusedMemory"         , Opt::kUseLargePages | Opt::kFillUnusedMemory, 0, 0 },
-    { "kUseLargePages | kAlignBlockSizeToLargePage", Opt::kUseLargePages | Opt::kAlignBlockSizeToLargePage, 0, 0 },
+    { "kUseHugePages"                              , Opt::kUseHugePages, 0, 0 },
+    { "kUseHugePages | kFillUnusedMemory"          , Opt::kUseHugePages | Opt::kFillUnusedMemory, 0, 0 },
+    { "kUseHugePages | kAlignBlockSizeToHugePage"  , Opt::kUseHugePages | Opt::kAlignBlockSizeToHugePage, 0, 0 },
     { "kUseDualMapping"                            , Opt::kUseDualMapping , 0, 0 },
     { "kUseDualMapping | kFillUnusedMemory"        , Opt::kUseDualMapping | Opt::kFillUnusedMemory, 0, 0 }
   };

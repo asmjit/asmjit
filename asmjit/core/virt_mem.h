@@ -49,8 +49,7 @@ struct Info {
 };
 
 //! Returns virtual memory information, see `VirtMem::Info` for more details.
-[[nodiscard]]
-ASMJIT_API Info info() noexcept;
+[[nodiscard]] ASMJIT_API Info info() noexcept;
 
 //! Virtual memory allocation limits.
 struct Limits {
@@ -77,22 +76,33 @@ struct Limits {
   size_t file_size_limit;
 };
 
-//! Returns the size of the smallest large page supported.
+//! Returns the size of the smallest huge page supported.
 //!
-//! AsmJit only uses the smallest large page at the moment as these are usually perfectly sized for executable
+//! AsmJit only uses the smallest huge page at the moment as these are usually perfectly sized for executable
 //! memory allocation (standard size is 2MB, but different sizes are possible).
 //!
-//! Returns either the detected large page size or 0, if large page support is either not supported by AsmJit
-//! or not accessible to the process.
-[[nodiscard]]
-ASMJIT_API size_t large_page_size() noexcept;
+//! \remarks Returns either the detected huge page size or 0, if huge page support is either not supported by
+//! AsmJit or not accessible to the process.
+[[nodiscard]] ASMJIT_API size_t huge_page_size() noexcept;
+
+//! Returns a mask of huge page sizes, where each bit represents one huge page.
+[[nodiscard]] ASMJIT_API size_t huge_page_sizes() noexcept;
+
+//! Returns the size in bytes of a PMD-sized transparent huge page, or zero if unavailable.
+//!
+//! \remarks On Linux, AsmJit reads `/sys/kernel/mm/transparent_hugepage/hpage_pmd_size` and caches the detected size.
+//! This value can serve as an alignment ceiling for mappings that receive transparent huge page advice. The kernel's
+//! current transparent huge page policy governs which page sizes are eligible to back a mapping.
+[[nodiscard]] ASMJIT_API size_t transparent_huge_page_size() noexcept;
+
+[[nodiscard]] [[deprecated("Use huge_page_size() instead")]]
+ASMJIT_INLINE size_t large_page_size() noexcept { return huge_page_size(); }
 
 //! Returns virtual memory allocation limits queried now.
 //!
 //! \remarks Virtual memory limits can be shrunk at runtime, which means that every call to `limits()` would
 //! return fresh limits queried via `sysconf()`, `GlobalMemoryStatusEx()`, and related functions.
-[[nodiscard]]
-ASMJIT_API Limits limits() noexcept;
+[[nodiscard]] ASMJIT_API Limits limits() noexcept;
 
 //! Returns a limit for dual mapped memory regions.
 //!
@@ -102,8 +112,7 @@ ASMJIT_API Limits limits() noexcept;
 //!
 //! When no limit is known, `SIZE_MAX` is returned. When dual-mapping is disabled or unavailable, zero is
 //! returned.
-[[nodiscard]]
-ASMJIT_API size_t dual_mapping_size_limit() noexcept;
+[[nodiscard]] ASMJIT_API size_t dual_mapping_size_limit() noexcept;
 
 //! Virtual memory access and mmap-specific flags.
 enum class MemoryFlags : uint32_t {
@@ -186,19 +195,19 @@ enum class MemoryFlags : uint32_t {
   //! would cause RX page not having the updated content.
   kMapShared = 0x00000100u,
 
-  //! Request large memory mapped pages.
+  //! Request huge pages.
   //!
-  //! \remarks If this option is used and large page(s) cannot be mapped, the allocation will fail. Fallback to
-  //! regular pages must be done by the user in this case. Higher level API such as \ref JitAllocator provides an
-  //! additional mechanism to allocate regular page(s) when large page(s) allocation fails.
-  kMMapLargePages = 0x00000200u,
+  //! \remarks If this option is used and huge page(s) cannot be mapped, the allocation will fail. Fallback to regular
+  //! pages must be done by the user in this case. Higher level API such as \ref JitAllocator provides an additional
+  //! mechanism to allocate regular page(s) when huge page(s) allocation fails.
+  kMMapHugePages = 0x00000200u,
 
-  //! Advise to use large pages.
+  //! Advise to use huge pages.
   //!
-  //! \remarks When enabled, `MADV_HUGEPAGE` will be used to advise using large pages. This option is also enabled by
-  //! \ref JitAllocator when memory mapping with `kMMapLargePages` failed to at least advise using large pages (but
+  //! \remarks When enabled, `MADV_HUGEPAGE` will be used to advise using huge pages. This option is also enabled by
+  //! \ref JitAllocator when memory mapping with `kMMapHugePages` failed to at least advise using huge pages (but
   //! not all platforms actually support the option).
-  kMAdviseLargePages = 0x00000400u,
+  kMAdviseHugePages = 0x00000400u,
 
   //! Not an access flag, only used by `alloc_dual_mapping()` to override the default allocation strategy to always use
   //! a 'tmp' directory instead of "/dev/shm" (on POSIX platforms). Please note that this flag will be ignored if the
@@ -207,7 +216,10 @@ enum class MemoryFlags : uint32_t {
   //! defined.
   //!
   //! \note This flag can only be used with \ref VirtMem::alloc().
-  kMappingPreferTmp = 0x80000000u
+  kMappingPreferTmp = 0x80000000u,
+
+  kMMapLargePages [[deprecated]] = kMMapHugePages,
+  kMAdviseLargePages [[deprecated]] = kMAdviseHugePages
 };
 ASMJIT_DEFINE_ENUM_FLAGS(MemoryFlags)
 
@@ -223,8 +235,7 @@ struct AddressRange {
 //!
 //! \note `size` should be aligned to page size, use \ref VirtMem::info() to obtain it. Invalid size will not be
 //! corrected by the implementation and the allocation would not succeed in such case.
-[[nodiscard]]
-ASMJIT_API Error alloc(void** p, size_t size, MemoryFlags flags) noexcept;
+[[nodiscard]] ASMJIT_API Error alloc(void** p, size_t size, MemoryFlags flags) noexcept;
 
 //! Allocates virtual memory like \ref VirtMem::alloc(), but places it fully within `range`.
 //!
@@ -233,19 +244,16 @@ ASMJIT_API Error alloc(void** p, size_t size, MemoryFlags flags) noexcept;
 //! \ref Error::kOutOfMemory if none of them is free. The range can contain other mappings, but the more of it is
 //! taken, the less likely this succeeds. An empty range (`range.start >= range.end`) fails with
 //! \ref Error::kInvalidArgument.
-[[nodiscard]]
-ASMJIT_API Error alloc(void** p, size_t size, MemoryFlags flags, AddressRange range) noexcept;
+[[nodiscard]] ASMJIT_API Error alloc(void** p, size_t size, MemoryFlags flags, AddressRange range) noexcept;
 
 //! Releases virtual memory previously allocated by \ref VirtMem::alloc().
 //!
 //! \note The size must be the same as used by \ref VirtMem::alloc(). If the size is not the same value the call
 //! will fail on any POSIX system, but pass on Windows, because it's implemented differently.
-[[nodiscard]]
-ASMJIT_API Error release(void* p, size_t size) noexcept;
+[[nodiscard]] ASMJIT_API Error release(void* p, size_t size) noexcept;
 
 //! A cross-platform wrapper around `mprotect()` (POSIX) and `VirtualProtect()` (Windows).
-[[nodiscard]]
-ASMJIT_API Error protect(void* p, size_t size, MemoryFlags flags) noexcept;
+[[nodiscard]] ASMJIT_API Error protect(void* p, size_t size, MemoryFlags flags) noexcept;
 
 //! Dual memory mapping used to map an anonymous memory into two memory regions where one region is read-only, but
 //! executable, and the second region is read+write, but not executable. See \ref VirtMem::alloc_dual_mapping() for
@@ -276,8 +284,7 @@ struct DualMapping {
 //! allocate memory and return `Error::kTooLarge` proactively to avoid dealing with signals. We recommend calling
 //! \ref `VirtMem::limits()` and inspecting it before attempting to use `alloc_dual_mapping()` to make sure the request
 //! is not too large.
-[[nodiscard]]
-ASMJIT_API Error alloc_dual_mapping(Out<DualMapping> dm, size_t size, MemoryFlags flags) noexcept;
+[[nodiscard]] ASMJIT_API Error alloc_dual_mapping(Out<DualMapping> dm, size_t size, MemoryFlags flags) noexcept;
 
 //! Allocates dual mapping like \ref VirtMem::alloc_dual_mapping(), but places the read+execute view (`dm.rx`) fully
 //! within `range`. The read+write view (`dm.rw`) can be placed anywhere.
@@ -285,14 +292,12 @@ ASMJIT_API Error alloc_dual_mapping(Out<DualMapping> dm, size_t size, MemoryFlag
 //! See \ref VirtMem::alloc(void**, size_t, MemoryFlags, AddressRange) for how the range is used.
 //!
 //! \note Returns \ref Error::kFeatureNotEnabled in UWP apps, which cannot map a view at a given address.
-[[nodiscard]]
-ASMJIT_API Error alloc_dual_mapping(Out<DualMapping> dm, size_t size, MemoryFlags flags, AddressRange range) noexcept;
+[[nodiscard]] ASMJIT_API Error alloc_dual_mapping(Out<DualMapping> dm, size_t size, MemoryFlags flags, AddressRange range) noexcept;
 
 //! Releases virtual memory mapping previously allocated by \ref VirtMem::alloc_dual_mapping().
 //!
 //! \remarks Both pointers in `dm` would be set to `nullptr` if the function succeeds.
-[[nodiscard]]
-ASMJIT_API Error release_dual_mapping(DualMapping& dm, size_t size) noexcept;
+[[nodiscard]] ASMJIT_API Error release_dual_mapping(DualMapping& dm, size_t size) noexcept;
 
 //! Hardened runtime flags.
 enum class HardenedRuntimeFlags : uint32_t {
@@ -333,15 +338,13 @@ struct HardenedRuntimeInfo {
   //! \{
 
   //! Tests whether the hardened runtime `flag` is set.
-  [[nodiscard]]
-  ASMJIT_INLINE_NODEBUG bool has_flag(HardenedRuntimeFlags flag) const noexcept { return axl::test(flags, flag); }
+  [[nodiscard]] ASMJIT_INLINE_NODEBUG bool has_flag(HardenedRuntimeFlags flag) const noexcept { return axl::test(flags, flag); }
 
   //! \}
 };
 
 //! Returns runtime features provided by the OS.
-[[nodiscard]]
-ASMJIT_API HardenedRuntimeInfo hardened_runtime_info() noexcept;
+[[nodiscard]] ASMJIT_API HardenedRuntimeInfo hardened_runtime_info() noexcept;
 
 //! Values that can be used with `protect_jit_memory()` function.
 enum class ProtectJitAccess : uint32_t {
@@ -405,7 +408,7 @@ public:
   }
 
   //! Makes the memory block RX protected again and flushes instruction cache.
-  ASMJIT_INLINE  ~ProtectJitReadWriteScope() noexcept {
+  ASMJIT_INLINE ~ProtectJitReadWriteScope() noexcept {
     protect_jit_memory(ProtectJitAccess::kReadExecute);
 
     if (_policy != CachePolicy::kNeverFlush) {

@@ -184,9 +184,8 @@ void* Arena::_alloc_oneshot(size_t size) noexcept {
     }
 
     ManagedBlock* block_to_free = next;
-    cur_block->next = next;
-
     next = next->next;
+    cur_block->next = next;
     axl::mem_free(block_to_free);
   }
 

@@ -17,8 +17,8 @@ TEST_CASE(core_virt_mem) {
   TEST_LOG("  page_size: %zu", size_t(vm_info.page_size));
   TEST_LOG("  page_granularity: %zu", size_t(vm_info.page_granularity));
 
-  TEST_LOG("VirtMem::large_page_size():");
-  TEST_LOG("  large_page_size: %zu", size_t(VirtMem::large_page_size()));
+  TEST_LOG("VirtMem::huge_page_size():");
+  TEST_LOG("  huge_page_size: %zu", size_t(VirtMem::huge_page_size()));
 
   VirtMem::HardenedRuntimeInfo hardened_rt_info = VirtMem::hardened_runtime_info();
   VirtMem::HardenedRuntimeFlags hardened_rt_flags = hardened_rt_info.flags;

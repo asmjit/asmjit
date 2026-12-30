@@ -70,23 +70,23 @@ enum class JitAllocatorOptions : uint32_t {
   //! when the code is not instrumented with LLVM's UBSAN.
   kDisableInitialPadding = 0x00000010u,
 
-  //! Enables the use of large pages, if they are supported and the process can actually allocate them.
+  //! Enables the use of huge pages, if they are supported and the process can actually allocate them.
   //!
-  //! \remarks This flag is a hint - if large pages can be allocated, JitAllocator would try to allocate them.
+  //! \remarks This flag is a hint - if huge pages can be allocated, JitAllocator would try to allocate them.
   //! However, if the allocation fails, it will still try to fallback to use regular pages as \ref JitAllocator
   //! is designed to minimize allocation failures, so a regular page is better than no page at all. Also, if a
-  //! block \ref JitAllocator wants to allocate is too small to consume a whole large page, regular page(s) will
+  //! block \ref JitAllocator wants to allocate is too small to consume a whole huge page, regular page(s) will
   //! be allocated as well.
-  kUseLargePages = 0x00000020u,
+  kUseHugePages = 0x00000020u,
 
-  //! Forces \ref JitAllocator to always align block size to be at least as big as a large page, if large pages are
-  //! enabled. This option does nothing if large pages are disabled.
+  //! Forces \ref JitAllocator to always align block size to be at least as big as a huge page, if huge pages are
+  //! enabled. This option does nothing if huge pages are disabled.
   //!
-  //! \remarks If `kUseLargePages` option is used, the allocator would prefer large pages only when allocating a
+  //! \remarks If `kUseHugePages` option is used, the allocator would prefer huge pages only when allocating a
   //! block that has a sufficient size. Usually the allocator first allocates smaller block and when more requests
   //! come it will start increasing the block size of next allocations. This option makes it sure that even the first
-  //! allocation would be the same as a minimum large page when large pages are enabled and can be allocated.
-  kAlignBlockSizeToLargePage = 0x00000040u,
+  //! allocation would be the same as a minimum huge page when huge pages are enabled and can be allocated.
+  kAlignBlockSizeToHugePage = 0x00000040u,
 
   //! Fails the allocation when a block cannot be placed in the address range, instead of placing it anywhere.
   //!
@@ -95,7 +95,10 @@ enum class JitAllocatorOptions : uint32_t {
   kStrictAddressRange = 0x00000080u,
 
   //! Use a custom fill pattern, must be combined with `kFlagFillUnusedMemory`.
-  kCustomFillPattern = 0x10000000u
+  kCustomFillPattern = 0x10000000u,
+
+  kUseLargePages [[deprecated]] = kUseHugePages,
+  kAlignBlockSizeToLargePage [[deprecated]] = kAlignBlockSizeToHugePage
 };
 ASMJIT_DEFINE_ENUM_FLAGS(JitAllocatorOptions)
 

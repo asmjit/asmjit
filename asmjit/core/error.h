@@ -53,7 +53,7 @@ enum class Error : uint32_t {
   //! Either a built-in feature was disabled at compile time and it's not available or the feature is not
   //! available on the target platform.
   //!
-  //! For example trying to allocate large pages on unsupported platform would return this error.
+  //! For example trying to allocate huge pages on unsupported platform would return this error.
   kFeatureNotEnabled,
 
   //! Too many handles (Windows) or file descriptors (Unix/Posix).
