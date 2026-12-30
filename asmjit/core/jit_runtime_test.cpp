@@ -17,6 +17,10 @@
   #include <asmjit/arm/a64_assembler.h>
 #endif
 
+#if ASMJIT_TARGET_ARCH_RISCV != 0 && !defined(ASMJIT_NO_RISCV)
+  #include <asmjit/riscv/riscv_assembler.h>
+#endif
+
 ASMJIT_BEGIN_NAMESPACE
 
 // JitRuntime::add() must fail if the code references a label that was never bound.
@@ -85,6 +89,70 @@ TEST_CASE(core_jit_runtime_unbound_label) {
   void* fn {};
   EXPECT_EQ(rt.add(&fn, &code), Error::kUnresolvedFixups);
 }
+#endif
+
+#if ASMJIT_TARGET_ARCH_RISCV != 0 && !defined(ASMJIT_NO_RISCV)
+TEST_CASE(core_jit_runtime_unbound_label) {
+  JitRuntime rt;
+  CodeHolder code;
+  code.init(rt.environment());
+
+  riscv::Assembler a(&code);
+  Label unbound = a.new_label();
+  a.j(unbound);
+
+  void* fn {};
+  EXPECT_EQ(rt.add(&fn, &code), Error::kUnresolvedFixups);
+}
+
+#if ASMJIT_TARGET_ARCH_RISCV == 64
+TEST_CASE(core_jit_runtime_riscv_factorial) {
+  using namespace riscv;
+  using Func = uint64_t (*)(uint64_t);
+
+  JitRuntime rt;
+  CodeHolder code;
+  EXPECT_OK(code.init(rt.environment()));
+
+  Assembler a(&code);
+  Label factorial = a.new_label();
+  Label base_case = a.new_label();
+
+  EXPECT_OK(a.bind(factorial));
+  EXPECT_OK(a.addi(sp, sp, -16));
+  EXPECT_OK(a.sd(ra, ptr(sp, 8)));
+  EXPECT_OK(a.sd(a0, ptr(sp)));
+  EXPECT_OK(a.addi(t0, zero, 2));
+  EXPECT_OK(a.blt(a0, t0, base_case));
+  EXPECT_OK(a.addi(a0, a0, -1));
+  EXPECT_OK(a.call(factorial));
+  EXPECT_OK(a.ld(t0, ptr(sp)));
+  EXPECT_OK(a.mul(a0, a0, t0));
+  EXPECT_OK(a.ld(ra, ptr(sp, 8)));
+  EXPECT_OK(a.addi(sp, sp, 16));
+  EXPECT_OK(a.ret());
+
+  EXPECT_OK(a.bind(base_case));
+  EXPECT_OK(a.addi(a0, zero, 1));
+  EXPECT_OK(a.ld(ra, ptr(sp, 8)));
+  EXPECT_OK(a.addi(sp, sp, 16));
+  EXPECT_OK(a.ret());
+
+  void* fn {};
+  EXPECT_OK(rt.add(&fn, &code));
+  Func func = reinterpret_cast<Func>(fn);
+
+  uint64_t expected = 1;
+  for (uint64_t n = 0; n <= 10; n++) {
+    if (n > 1) {
+      expected *= n;
+    }
+    EXPECT_EQ(func(n), expected);
+  }
+
+  EXPECT_OK(rt.release(fn));
+}
+#endif
 #endif
 
 ASMJIT_END_NAMESPACE

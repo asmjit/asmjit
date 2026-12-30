@@ -30,4 +30,15 @@ ASMJIT_END_NAMESPACE
 
 #endif
 
+// Detect 'RISC-V' host architecture.
+#if ASMJIT_TARGET_ARCH_RISCV != 0 && !defined(ASMJIT_NO_RISCV)
+
+#include <asmjit/riscv.h>
+
+ASMJIT_BEGIN_NAMESPACE
+namespace host = riscv;
+ASMJIT_END_NAMESPACE
+
+#endif
+
 #endif // ASMJIT_HOST_H_INCLUDED

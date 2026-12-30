@@ -71,6 +71,7 @@ option(ASMJIT_NO_ABI_NAMESPACE "Disable the use of inline ABI namespace {asmjit:
 option(ASMJIT_NO_SHM_OPEN      "Disable the use of shm_open() (some platforms have better options)" OFF)
 option(ASMJIT_NO_X86           "Disable X86/X64 backend" OFF)
 option(ASMJIT_NO_AARCH64       "Disable AArch64 backend" OFF)
+option(ASMJIT_NO_RISCV         "Disable RISC-V backend" OFF)
 option(ASMJIT_NO_FOREIGN       "Disable all foreign backends (enables only a backend that matches the target)" OFF)
 option(ASMJIT_NO_JIT           "Disable VirtMem, JitAllocator, and JitRuntime at build time" OFF)
 option(ASMJIT_NO_TEXT          "Disable textual representation of instructions, enums, cpu features, ..." OFF)
@@ -316,6 +317,37 @@ asmjit_define_sources(ASMJIT_SRC
   asmjit/arm/a64_ra_pass.cpp
   asmjit/arm/a64_ra_pass_p.h
 
+  asmjit/riscv.h
+  asmjit/riscv/riscv_arch_traits_p.h
+  asmjit/riscv/riscv_arch_traits_test.cpp
+  asmjit/riscv/riscv_assembler.cpp
+  asmjit/riscv/riscv_assembler.h
+  asmjit/riscv/riscv_assembler_test.cpp
+  asmjit/riscv/riscv_builder.cpp
+  asmjit/riscv/riscv_builder.h
+  asmjit/riscv/riscv_builder_test.cpp
+  asmjit/riscv/riscv_compiler.cpp
+  asmjit/riscv/riscv_compiler.h
+  asmjit/riscv/riscv_compiler_test.cpp
+  asmjit/riscv/riscv_emit_helper.cpp
+  asmjit/riscv/riscv_emit_helper_p.h
+  asmjit/riscv/riscv_emitter.h
+  asmjit/riscv/riscv_formatter.cpp
+  asmjit/riscv/riscv_formatter_p.h
+  asmjit/riscv/riscv_formatter_test.cpp
+  asmjit/riscv/riscv_func.cpp
+  asmjit/riscv/riscv_func_p.h
+  asmjit/riscv/riscv_globals.h
+  asmjit/riscv/riscv_inst_api.cpp
+  asmjit/riscv/riscv_inst_api_p.h
+  asmjit/riscv/riscv_inst_db.cpp
+  asmjit/riscv/riscv_inst_db.h
+  asmjit/riscv/riscv_inst_db_p.h
+  asmjit/riscv/riscv_operand.h
+  asmjit/riscv/riscv_operand_test.cpp
+  asmjit/riscv/riscv_ra_pass.cpp
+  asmjit/riscv/riscv_ra_pass_p.h
+
   asmjit/x86.h
   asmjit/x86/x86_arch_traits_p.h
   asmjit/x86/x86_arch_traits_test.cpp
@@ -375,7 +407,7 @@ include(GNUInstallDirs)
 # Detects target architecture - since the code doesn't run it works also for cross-compilation.
 function(asmjit_detect_target_arch out)
   set(${out} "unknown" PARENT_SCOPE)
-  foreach(target_arch "X86_64" "AARCH64" "X86" "AARCH32")
+  foreach(target_arch "X86_64" "AARCH64" "RISCV64" "RISCV32" "X86" "AARCH32")
     check_cxx_source_compiles("
       #if defined(_M_X64) || defined(__x86_64__)
         static int target_arch_is_X86_64() { return 1; }
@@ -383,6 +415,10 @@ function(asmjit_detect_target_arch out)
         static int target_arch_is_X86() { return 1; }
       #elif defined(_M_ARM64) || defined(__arm64__) || defined(__aarch64__)
         static int target_arch_is_AARCH64() { return 1; }
+      #elif (defined(__riscv) || defined(__riscv__)) && __riscv_xlen == 64
+        static int target_arch_is_RISCV64() { return 1; }
+      #elif (defined(__riscv) || defined(__riscv__)) && __riscv_xlen == 32
+        static int target_arch_is_RISCV32() { return 1; }
       #elif defined(_M_ARM) || defined(_M_ARMT) || defined(__arm__) || defined(__thumb__) || defined(__thumb2__)
         static int target_arch_is_AARCH32() { return 1; }
       #endif
@@ -589,6 +625,7 @@ endif()
 
 foreach(build_option ASMJIT_NO_X86
                      ASMJIT_NO_AARCH64
+                     ASMJIT_NO_RISCV
                      ASMJIT_NO_FOREIGN
                      ASMJIT_NO_ABI_NAMESPACE
                      ASMJIT_NO_JIT

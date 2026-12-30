@@ -13,6 +13,10 @@
   #include <asmjit/a64.h>
 #endif
 
+#if !defined(ASMJIT_NO_RISCV) && ASMJIT_TARGET_ARCH_RISCV != 0
+  #include <asmjit/riscv.h>
+#endif
+
 #include <asmjit-testing/commons/asmjit_utils.h>
 
 using namespace asmjit;
@@ -57,6 +61,15 @@ static void emit_void_function(CodeHolder& code) noexcept {
 static void emit_void_function(CodeHolder& code) noexcept {
   a64::Assembler a(&code);
   a.ret(a64::x30);
+}
+#endif
+
+#if !defined(ASMJIT_NO_RISCV) && ASMJIT_TARGET_ARCH_RISCV != 0
+#define TEST_ENVIRONMENT_HAS_JIT
+
+static void emit_void_function(CodeHolder& code) noexcept {
+  riscv::Assembler a(&code);
+  a.ret();
 }
 #endif
 

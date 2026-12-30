@@ -17,6 +17,10 @@
   #include <asmjit/arm/a64_arch_traits_p.h>
 #endif
 
+#if !defined(ASMJIT_NO_RISCV)
+  #include <asmjit/riscv/riscv_arch_traits_p.h>
+#endif
+
 ASMJIT_BEGIN_NAMESPACE
 
 static const constexpr ArchTraits no_arch_traits = {
@@ -61,8 +65,13 @@ ASMJIT_VARAPI const ArchTraits _arch_traits[uint32_t(Arch::kMaxValue) + 1] = {
 #endif
 
   // RISCV32/RISCV64 architectures.
+#if !defined(ASMJIT_NO_RISCV)
+  riscv::riscv32_arch_traits,
+  riscv::riscv64_arch_traits,
+#else
   no_arch_traits,
   no_arch_traits,
+#endif
 
   // ARM architecture
   no_arch_traits,
