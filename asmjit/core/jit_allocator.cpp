@@ -134,8 +134,8 @@ public:
     kFlagDirty = 0x00000004u,
     //! Block is in incremental mode, which means that there is no memory used after search_start.
     kFlagIncremental = 0x00000008u,
-    //! Block represents memory that is using large pages.
-    kFlagLargePages = 0x00000010u,
+    //! Block represents memory that is using huge pages.
+    kFlagHugePages = 0x00000010u,
     //! Block represents memory that is dual-mapped.
     kFlagDualMapped = 0x00000020u
   };
@@ -219,7 +219,7 @@ public:
   ASMJIT_INLINE_NODEBUG bool is_incremental() const noexcept { return has_flag(kFlagIncremental); }
 
   [[nodiscard]]
-  ASMJIT_INLINE_NODEBUG bool has_large_pages() const noexcept { return has_flag(kFlagLargePages); }
+  ASMJIT_INLINE_NODEBUG bool has_huge_pages() const noexcept { return has_flag(kFlagHugePages); }
 
   [[nodiscard]]
   ASMJIT_INLINE_NODEBUG bool has_initial_padding() const noexcept { return has_flag(kFlagInitialPadding); }
@@ -270,7 +270,7 @@ public:
     axl::bit_vector_set_bit(_stop_bit_vector, allocated_area_end - 1, true);
 
     // Update search region and statistics.
-    _pool->total_area_used[size_t(has_large_pages())] += allocated_area_size;
+    _pool->total_area_used[size_t(has_huge_pages())] += allocated_area_size;
     _area_used += allocated_area_size;
 
     if (area_available() == 0) {
@@ -298,7 +298,7 @@ public:
     uint32_t released_area_size = released_area_end - released_area_start;
 
     // Update the search region and statistics.
-    _pool->total_area_used[size_t(has_large_pages())] -= released_area_size;
+    _pool->total_area_used[size_t(has_huge_pages())] -= released_area_size;
     _area_used -= released_area_size;
 
     // Unmark occupied bits and also the sentinel.
@@ -347,7 +347,7 @@ public:
     ASMJIT_ASSERT(shrunk_area_size != 0);
 
     // Update the search region and statistics.
-    _pool->total_area_used[size_t(has_large_pages())] -= shrunk_area_size;
+    _pool->total_area_used[size_t(has_huge_pages())] -= shrunk_area_size;
     _area_used -= shrunk_area_size;
 
     if (axl::bool_and(is_incremental(), _search_start == shrunk_area_end)) {
@@ -678,29 +678,29 @@ static Error JitAllocator_new_block(JitAllocatorPrivateImpl* impl, JitAllocatorB
   }
   else {
     bool allocate_regular_pages = true;
-    if (axl::test(impl->options, JitAllocatorOptions::kUseLargePages)) {
-      size_t large_page_size = VirtMem::large_page_size();
-      bool try_large_page = block_size >= large_page_size || axl::test(impl->options, JitAllocatorOptions::kAlignBlockSizeToLargePage);
+    if (axl::test(impl->options, JitAllocatorOptions::kUseHugePages)) {
+      size_t huge_page_size = VirtMem::huge_page_size();
+      bool try_huge_page = block_size >= huge_page_size || axl::test(impl->options, JitAllocatorOptions::kAlignBlockSizeToHugePage);
 
-      // Only proceed if we can actually allocate large pages.
-      if (large_page_size && try_large_page) {
-        size_t large_block_size = axl::align_up(block_size, large_page_size);
-        Error err = JitAllocator_alloc_virt_mem(impl, virt_mem, large_block_size, mem_flags | VirtMem::MemoryFlags::kMMapLargePages);
+      // Only proceed if we can actually allocate huge pages.
+      if (huge_page_size && try_huge_page) {
+        size_t large_block_size = axl::align_up(block_size, huge_page_size);
+        Error err = JitAllocator_alloc_virt_mem(impl, virt_mem, large_block_size, mem_flags | VirtMem::MemoryFlags::kMMapHugePages);
 
         if (err == Error::kOk) {
-          // Large page(s) allocated.
+          // Huge page(s) allocated.
           allocate_regular_pages = false;
           block_size = large_block_size;
-          block_flags |= JitAllocatorBlock::kFlagLargePages;
+          block_flags |= JitAllocatorBlock::kFlagHugePages;
         }
         else {
-          // Fallback to regular pages if failed to allocate large page(s).
-          mem_flags |= VirtMem::MemoryFlags::kMAdviseLargePages;
+          // Fallback to regular pages if failed to allocate huge page(s).
+          mem_flags |= VirtMem::MemoryFlags::kMAdviseHugePages;
         }
       }
     }
 
-    // Called either if large pages were not requested or large page(s) allocation failed.
+    // Called either if huge pages were not requested or huge page(s) allocation failed.
     if (allocate_regular_pages) {
       ASMJIT_PROPAGATE(JitAllocator_alloc_virt_mem(impl, virt_mem, block_size, mem_flags));
     }
@@ -759,7 +759,7 @@ static void JitAllocatorImpl_insert_block(JitAllocatorPrivateImpl* impl, JitAllo
   pool->blocks.append(block);
 
   // Update statistics.
-  size_t stat_index = size_t(block->has_large_pages());
+  size_t stat_index = size_t(block->has_huge_pages());
   pool->block_count++;
   pool->total_area_size[stat_index] += block->area_size();
   pool->total_area_used[stat_index] += block->area_used();
@@ -778,7 +778,7 @@ static void JitAllocatorImpl_remove_block(JitAllocatorPrivateImpl* impl, JitAllo
   pool->blocks.unlink(block);
 
   // Update statistics.
-  size_t stat_index = size_t(block->has_large_pages());
+  size_t stat_index = size_t(block->has_huge_pages());
   pool->block_count--;
   pool->total_area_size[stat_index] -= block->area_size();
   pool->total_area_used[stat_index] -= block->area_used();

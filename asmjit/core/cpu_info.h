@@ -1173,6 +1173,8 @@ public:
   uint32_t _cache_line_size {};
   //! Number of hardware threads.
   uint32_t _hw_thread_count {};
+  //! CPU hints.
+  CpuHints _hints {};
 
   //! CPU vendor string.
   axl::InplaceString<15> _vendor {};
@@ -1180,8 +1182,6 @@ public:
   axl::InplaceString<63> _brand {};
   //! CPU features.
   CpuFeatures _features {};
-  //! CPU hints.
-  CpuHints _hints {};
 
   //! \}
 

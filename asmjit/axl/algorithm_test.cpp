@@ -89,6 +89,11 @@ TEST_CASE(axl_algorithm_sort) {
   }
 }
 
+TEST_CASE(axl_algorithm_sort_empty) {
+  axl::sort(Span<int>(nullptr, 0u));
+  axl::insertion_sort(Span<int>(nullptr, 0u));
+}
+
 ASMJIT_END_NAMESPACE
 
 #endif // ASMJIT_TEST

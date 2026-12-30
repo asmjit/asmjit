@@ -126,10 +126,10 @@ public:
   //! Global hint register ID (provided by RA or user).
   uint8_t _hint_reg_id = Reg::kIdBad;
 
-  //! Live spans of the `VirtReg`.
-  RALiveSpans _live_spans {};
   //! Live statistics.
   RALiveStats _live_stats {};
+  //! Live spans of the `VirtReg`.
+  RALiveSpans _live_spans {};
 
   //! All nodes that read/write this VirtReg/WorkReg.
   axl::ArenaVector<BaseNode*> _refs {};

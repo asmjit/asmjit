@@ -65,6 +65,8 @@
     #ifndef MFD_HUGE_SHIFT
       #define MFD_HUGE_SHIFT 26
     #endif // MFD_HUGE_SHIFT
+
+    #define ASMJIT_VM_HAS_TRANSPARENT_HUGE_PAGES
   #endif
 
   // dl_iterate_phdr() is used to find the address range of a module.
@@ -259,8 +261,8 @@ static void detect_vm_info(Info& vm_info) noexcept {
   vm_info.page_granularity = system_info.dwAllocationGranularity;
 }
 
-static size_t detect_large_page_size() noexcept {
-  return ::GetLargePageMinimum();
+static size_t detect_huge_page_sizes() noexcept {
+  return static_cast<size_t>(::GetLargePageMinimum());
 }
 
 static size_t size_from_u64(uint64_t value) noexcept {
@@ -385,20 +387,20 @@ static Error alloc_impl(void** p, size_t size, MemoryFlags memory_flags, Address
   DWORD protect_flags = protect_flags_from_memory_flags(memory_flags);
   size_t alignment = info().page_granularity;
 
-  if (axl::test(memory_flags, MemoryFlags::kMMapLargePages)) {
-    size_t lp_size = large_page_size();
+  if (axl::test(memory_flags, MemoryFlags::kMMapHugePages)) {
+    size_t hp_size = huge_page_size();
 
-    // Does it make sense to call VirtualAlloc() if we failed to query large page size?
-    if (lp_size == 0) {
+    // Does it make sense to call VirtualAlloc() if we failed to query huge page size?
+    if (hp_size == 0) {
       return make_error(Error::kFeatureNotEnabled);
     }
 
-    if (!axl::is_aligned(size, lp_size)) {
+    if (!axl::is_aligned(size, hp_size)) {
       return make_error(Error::kInvalidArgument);
     }
 
     allocation_type |= MEM_LARGE_PAGES;
-    alignment = lp_size;
+    alignment = hp_size;
   }
 
   void* result = range.end ? virtual_alloc_in_range(size, allocation_type, protect_flags, alignment, range)
@@ -556,13 +558,13 @@ static constexpr auto kRLimitFileSize = RLIMIT_FSIZE;
 
 #if defined(__linux__) || (defined(__APPLE__) && TARGET_OS_OSX)
 struct KernelVersion {
-  long ver[2];
+  unsigned long ver[2];
 
-  inline long major() const noexcept { return ver[0]; }
-  inline long minor() const noexcept { return ver[1]; }
+  inline unsigned long major() const noexcept { return ver[0]; }
+  inline unsigned long minor() const noexcept { return ver[1]; }
 
-  inline bool eq(long major, long minor) const noexcept { return ver[0] == major && ver[1] == minor; }
-  inline bool ge(long major, long minor) const noexcept { return ver[0] > major || (ver[0] == major && ver[1] >= minor); }
+  inline bool eq(unsigned long major, unsigned long minor) const noexcept { return ver[0] == major && ver[1] == minor; }
+  inline bool ge(unsigned long major, unsigned long minor) const noexcept { return ver[0] > major || (ver[0] == major && ver[1] >= minor); }
 };
 
 [[maybe_unused]]
@@ -578,7 +580,7 @@ static KernelVersion get_kernel_version() noexcept {
   while (*p && i < 2u) {
     uint8_t c = uint8_t(*p);
     if (c >= uint8_t('0') && c <= uint8_t('9')) {
-      out.ver[i] = strtol(p, &p, 10);
+      out.ver[i] = strtoul(p, &p, 10);
       i++;
       continue;
     }
@@ -675,13 +677,20 @@ static void detect_vm_info(Info& vm_info) noexcept {
   vm_info.page_granularity = axl::max<uint32_t>(vm_info.page_size, 65536);
 }
 
-static size_t detect_large_page_size() noexcept {
+static size_t detect_huge_page_sizes() noexcept {
 #if defined(__APPLE__) && defined(VM_FLAGS_SUPERPAGE_SIZE_2MB) && ASMJIT_TARGET_ARCH_X86
   return 2u * 1024u * 1024u;
 #elif defined(__FreeBSD__)
-  axl::InplaceArray<size_t, 2> page_size;
-  // TODO: Does it return unsigned?
-  return (getpagesizes(page_size.data(), 2) < 2) ? 0 : uint32_t(page_size[1]);
+  axl::InplaceArray<size_t, 8> page_size;
+  auto count = getpagesizes(page_size.data(), 8);
+
+  size_t combined = 0;
+  if (count > 0) {
+    for (size_t i = 0; i < static_cast<size_t>(count); i++) {
+      combined |= page_size[i];
+    }
+  }
+  return combined;
 #elif defined(__linux__)
   StringTmp<128> path;
 
@@ -691,8 +700,8 @@ static size_t detect_large_page_size() noexcept {
   [[maybe_unused]] constexpr uint32_t GiB = 1024 * 1024;
 
   // NOTE: The table must distinguish between 32-bit and 64-bit targets as 32-bit targets cannot have
-  // more than 2GiB pages (as 4 GiB cannot really be stored in a 32-bit `size_t`). In practice there
-  // are probably no 32-bit targets that would offer 2 GiB pages.
+  // more than 2GiB pages (as 4 GiB cannot really be stored in a 32-bit `size_t`). In practice, there
+  // are probably no 32-bit targets that would support 2 GiB pages.
 #if ASMJIT_TARGET_ARCH_X86 != 0
   static constexpr uint32_t known_pages_kib[] = { 2 * MiB, 1 * GiB };
 #elif ASMJIT_TARGET_ARCH_ARM == 64
@@ -703,19 +712,60 @@ static size_t detect_large_page_size() noexcept {
   static constexpr uint32_t known_pages_kib[] = { 1 * MiB, 2 * MiB, 16 * MiB, 1 * GiB, 2 * GiB, 16 * GiB };
 #endif
 
+  size_t combined = 0;
   StringTmp<128> storage;
   for (uint32_t known_page : known_pages_kib) {
     path.assign_format("/sys/kernel/mm/hugepages/hugepages-%ukB", known_page);
     struct stat sbuf;
     if (stat(path.data(), &sbuf) == 0 && S_ISDIR(sbuf.st_mode)) {
-      return static_cast<size_t>(known_page) * 1024u;
+      combined |= static_cast<size_t>(known_page) * 1024u;
     }
   }
-  return 0u;
+  return combined;
 #else
   return 0u;
 #endif
 }
+
+#if defined(ASMJIT_VM_HAS_TRANSPARENT_HUGE_PAGES)
+static size_t read_sysfs_file(const char* path, void* buffer, size_t max_size, int& error_out) noexcept {
+  int fd = open(path, O_RDONLY | O_CLOEXEC);
+  if (fd < 0) {
+    error_out = errno;
+    return 0;
+  }
+
+  auto size = read(fd, buffer, max_size);
+  if (size <= 0) {
+    size = 0;
+  }
+
+  close(fd);
+  error_out = 0;
+  return static_cast<size_t>(size);
+}
+
+static size_t detect_transparent_huge_page_size() noexcept {
+  char buf[64];
+  int error;
+
+  size_t len = read_sysfs_file("/sys/kernel/mm/transparent_hugepage/hpage_pmd_size", buf, ASMJIT_ARRAY_SIZE(buf) - 1, error);
+  if (len > 0u) {
+    buf[len] = '\0';
+    char* end;
+    unsigned long size = strtoul(buf, &end, 10);
+    if (axl::is_power_of_2(size) && size > 65536u) {
+      return static_cast<size_t>(size);
+    }
+  }
+  else if (error == EMFILE) {
+    // Must retry later if this happens, report uncacheable result.
+    return ~size_t(0);
+  }
+
+  return 0;
+}
+#endif
 
 static size_t read_resource_limit(auto resource, size_t page_size) noexcept {
   struct rlimit rlim;
@@ -806,7 +856,7 @@ static uint32_t get_mfd_exec_flag() noexcept {
 
   if (val == 0u) {
     KernelVersion ver = get_kernel_version();
-    val = uint32_t(ver.ge(6, 3)) + 1u;
+    val = uint32_t(ver.ge(6u, 3u)) + 1u;
     cached_mfd_exec_supported.store(val);
   }
 
@@ -846,7 +896,7 @@ public:
 
   inline int fd() const noexcept { return _fd; }
 
-  Error open(bool prefer_tmp_over_dev_shm, [[maybe_unused]] size_t lp_size = 0u) noexcept {
+  Error open(bool prefer_tmp_over_dev_shm, [[maybe_unused]] size_t hp_size = 0u) noexcept {
 #if defined(__linux__) && defined(__NR_memfd_create)
     // Linux specific 'memfd_create' - if the syscall returns `ENOSYS` it means
     // it's not available and we will never call it again (would be pointless).
@@ -861,8 +911,8 @@ public:
 
     if (!memfd_create_not_supported.load(std::memory_order::relaxed)) {
       uint32_t flags = get_mfd_exec_flag() | MFD_CLOEXEC;
-      if (lp_size != 0u) {
-        flags |= uint32_t(MFD_HUGETLB) | (uint32_t(axl::ctz(lp_size)) << MFD_HUGE_SHIFT);
+      if (hp_size != 0u) {
+        flags |= uint32_t(MFD_HUGETLB) | (uint32_t(axl::ctz(hp_size)) << MFD_HUGE_SHIFT);
       }
 
       _fd = (int)syscall(__NR_memfd_create, "vmem", flags);
@@ -880,7 +930,7 @@ public:
     }
 #endif // __linux__ && __NR_memfd_create
 
-    if (lp_size != 0) {
+    if (hp_size != 0) {
       return make_error(Error::kFeatureNotEnabled);
     }
 
@@ -1074,7 +1124,7 @@ static inline bool has_mapjit_support() noexcept {
 
   if (val == 0u) {
     KernelVersion ver = get_kernel_version();
-    val = uint32_t(ver.ge(18, 0)) + 1u;
+    val = uint32_t(ver.ge(18u, 0u)) + 1u;
     cached_mapjit_support.store(val);
   }
 
@@ -1217,23 +1267,23 @@ static Error map_memory(void** p, size_t size, MemoryFlags memory_flags, int fd 
     mm_flags |= MAP_ANONYMOUS;
   }
 
-  bool use_large_pages = axl::test(memory_flags, MemoryFlags::kMMapLargePages);
+  bool use_huge_pages = axl::test(memory_flags, MemoryFlags::kMMapHugePages);
   size_t alignment = info().page_size;
 
-  if (use_large_pages) {
+  if (use_huge_pages) {
 #if defined(__linux__)
-    size_t lp_size = large_page_size();
-    if (lp_size == 0) {
+    size_t hp_size = huge_page_size();
+    if (hp_size == 0) {
       return make_error(Error::kFeatureNotEnabled);
     }
 
-    if (!axl::is_aligned(size, lp_size)) {
+    if (!axl::is_aligned(size, hp_size)) {
       return make_error(Error::kInvalidArgument);
     }
 
-    unsigned lp_size_log2 = axl::ctz(lp_size);
-    mm_flags |= int(unsigned(MAP_HUGETLB) | (lp_size_log2 << MAP_HUGE_SHIFT));
-    alignment = lp_size;
+    unsigned hp_size_log2 = axl::ctz(hp_size);
+    mm_flags |= int(unsigned(MAP_HUGETLB) | (hp_size_log2 << MAP_HUGE_SHIFT));
+    alignment = hp_size;
 #else
     return make_error(Error::kFeatureNotEnabled);
 #endif // __linux__
@@ -1254,7 +1304,7 @@ static Error map_memory(void** p, size_t size, MemoryFlags memory_flags, int fd 
   }
 
 #if defined(MADV_HUGEPAGE)
-  if (axl::test(memory_flags, MemoryFlags::kMAdviseLargePages)) {
+  if (axl::test(memory_flags, MemoryFlags::kMAdviseHugePages)) {
     madvise(ptr, size, MADV_HUGEPAGE);
   }
 #endif
@@ -1468,29 +1518,29 @@ static Error alloc_dual_mapping_using_file(Out<DualMapping> dm, size_t size, Mem
     return make_error(Error::kTooLarge);
   }
 
-  bool use_large_pages = axl::test(memory_flags, MemoryFlags::kMMapLargePages);
-  size_t lp_size = 0u;
+  bool use_huge_pages = axl::test(memory_flags, MemoryFlags::kMMapHugePages);
+  size_t hp_size = 0u;
 
-  if (use_large_pages) {
-    lp_size = large_page_size();
-    if (lp_size == 0u) {
+  if (use_huge_pages) {
+    hp_size = huge_page_size();
+    if (hp_size == 0u) {
       return make_error(Error::kFeatureNotEnabled);
     }
 
-    if (!axl::is_aligned(size, lp_size)) {
+    if (!axl::is_aligned(size, hp_size)) {
       return make_error(Error::kInvalidArgument);
     }
   }
 
   bool prefer_tmp_over_dev_shm = axl::test(memory_flags, MemoryFlags::kMappingPreferTmp);
-  if (!prefer_tmp_over_dev_shm && lp_size == 0u) {
+  if (!prefer_tmp_over_dev_shm && hp_size == 0u) {
     AnonymousMemoryStrategy strategy;
     ASMJIT_PROPAGATE(get_anonymous_memory_strategy(&strategy));
     prefer_tmp_over_dev_shm = (strategy == AnonymousMemoryStrategy::kTmpDir);
   }
 
   AnonymousMemory anon_mem;
-  ASMJIT_PROPAGATE(anon_mem.open(prefer_tmp_over_dev_shm, lp_size));
+  ASMJIT_PROPAGATE(anon_mem.open(prefer_tmp_over_dev_shm, hp_size));
   ASMJIT_PROPAGATE(anon_mem.allocate(size));
 
   void* ptr[2];
@@ -1604,22 +1654,45 @@ Info info() noexcept {
   };
 }
 
-size_t large_page_size() noexcept {
-  static std::atomic<size_t> large_page_size;
-  static constexpr size_t not_available = 1;
+size_t huge_page_size() noexcept {
+  return axl::extract_trailing_bit(huge_page_sizes());
+}
 
-  size_t size = large_page_size.load();
-  if (ASMJIT_LIKELY(size > not_available)) {
-    return size;
+size_t huge_page_sizes() noexcept {
+  constexpr size_t kNotAvailable = 1u;
+  static std::atomic<size_t> cached;
+
+  size_t sizes = cached.load();
+  if (ASMJIT_LIKELY(sizes != 0u)) {
+    return sizes & ~kNotAvailable;
   }
 
-  if (size == not_available) {
-    return 0;
+  sizes = detect_huge_page_sizes();
+  cached.store(axl::max(sizes, kNotAvailable));
+  return sizes;
+}
+
+size_t transparent_huge_page_size() noexcept {
+#if defined(ASMJIT_VM_HAS_TRANSPARENT_HUGE_PAGES)
+  constexpr size_t kNotAvailable = 1u;
+  static std::atomic<size_t> cached;
+
+  size_t thp_size = cached.load();
+  if (ASMJIT_LIKELY(thp_size != 0u)) {
+    return thp_size & ~kNotAvailable;
   }
 
-  size = detect_large_page_size();
-  large_page_size.store(size != 0 ? size : not_available);
-  return size;
+  thp_size = detect_transparent_huge_page_size();
+  if (thp_size == ~size_t(0)) {
+    // This outcome cannot be cached, just return 0 and the next call would try again.
+    return 0u;
+  }
+
+  cached.store(axl::max(thp_size, kNotAvailable));
+  return thp_size;
+#else
+  return 0u;
+#endif
 }
 
 // Virtual Memory - Module Address Range

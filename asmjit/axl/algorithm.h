@@ -52,9 +52,13 @@ static ASMJIT_INLINE size_t lower_bound(Span<T> span, const Value& value, LessFn
 //! Insertion sort.
 template<typename T, typename LessFn = Less>
 static ASMJIT_INLINE void insertion_sort(Span<T> span, LessFn&& less_than_fn = LessFn{}) noexcept {
-  T* base = span.data_mut();
   size_t size = span.size();
 
+  if (size < 2u) {
+    return;
+  }
+
+  T* base = span.data_mut();
   for (T* pm = base + 1; pm < base + size; pm++) {
     for (T* pl = pm; pl > base && less_than_fn(pl[0], pl[-1]); pl--) {
       swap(pl[-1], pl[0]);
@@ -119,10 +123,7 @@ static ASMJIT_INLINE_NODEBUG void sort(Span<T> span, LessFn&& less_than_fn = Les
       ASMJIT_ASSERT(stack_ptr <= stack + kStackSize);
     }
     else {
-      // UB sanitizer doesn't like applying offset to a nullptr base.
-      if (base != end) {
-        insertion_sort(Span<T>(base, (size_t)(end - base)), less_than_fn);
-      }
+      insertion_sort(Span<T>(base, (size_t)(end - base)), less_than_fn);
 
       if (stack_ptr == stack) {
         break;

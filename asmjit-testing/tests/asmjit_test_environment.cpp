@@ -28,7 +28,7 @@ static void print_app_info() {
 
   printf("This application can be used to verify AsmJit build options and to verify the\n");
   printf("environment where it runs. For example to check CPU extensions available, system\n");
-  printf("hardening (RWX restrictions), large page support, and virtual memory allocations.\n");
+  printf("hardening (RWX restrictions), huge page support, and virtual memory allocations.\n");
   printf("\n");
 }
 
@@ -66,7 +66,7 @@ static void* offset_pointer(void* ptr, size_t offset) noexcept {
 }
 
 static size_t write_empty_function_at(void* ptr, size_t size) noexcept {
-  printf("  Write JIT code at addr  : %p\n", ptr);
+  printf("  Write JIT code at addr    : %p\n", ptr);
 
   CodeHolder code;
   Error err = code.init(Environment::host());
@@ -83,7 +83,7 @@ static size_t write_empty_function_at(void* ptr, size_t size) noexcept {
 }
 
 static void flush_instruction_cache(void* ptr, size_t size) noexcept {
-  printf("  Flush JIT code at addr  : %p [size=%zu]\n", ptr, size);
+  printf("  Flush JIT code at addr    : %p [size=%zu]\n", ptr, size);
   VirtMem::flush_instruction_cache(ptr, size);
 }
 
@@ -99,7 +99,7 @@ static void* make_authenticated(void* ptr) noexcept {
 }
 
 static void invoke_void_function(void* ptr) noexcept {
-  printf("  Invoke JIT code at addr : %p\n", ptr);
+  printf("  Invoke JIT code at addr   : %p\n", ptr);
 
   // In case it crashes, we want to have the output flushed.
   fflush(stdout);
@@ -109,15 +109,15 @@ static void invoke_void_function(void* ptr) noexcept {
 }
 #endif
 
-struct ByteUnit {
+struct FormattedSize {
   size_t value;
   char unit[8];
 };
 
-static ByteUnit format_byte_quantity(size_t value) noexcept {
-  static const ByteUnit table[] = {{10, "KiB"}, {20, "MiB"}, {30, "GiB"}};
+static FormattedSize format_size(size_t value) noexcept {
+  static const FormattedSize table[] = {{10, "KiB"}, {20, "MiB"}, {30, "GiB"}};
 
-  ByteUnit out{value, "B"};
+  FormattedSize out{value, "B"};
   for (size_t i = 0; i < 3; i++) {
     size_t shift = table[i].value;
     size_t qty = value >> shift;
@@ -144,21 +144,15 @@ static void print_virt_mem_info_and_test_execution() noexcept {
   [[maybe_unused]]
   constexpr size_t kVirtFuncOffset = 128;
 
-  size_t large_page_size = VirtMem::large_page_size();
+  size_t huge_page_size = VirtMem::huge_page_size();
+  size_t transparent_huge_page_size = VirtMem::transparent_huge_page_size();
   Limits limits = VirtMem::limits();
   HardenedRuntimeInfo rti = VirtMem::hardened_runtime_info();
 
-  ByteUnit fmt_page_size = format_byte_quantity(VirtMem::info().page_size);
-  ByteUnit fmt_large_page_size = format_byte_quantity(large_page_size);
-
-  ByteUnit fmt_physical_memory_size = format_byte_quantity(limits.physical_memory_size);
-  ByteUnit fmt_address_space_limit = format_byte_quantity(limits.address_space_limit);
-  ByteUnit fmt_file_size_limit = format_byte_quantity(limits.file_size_limit);
-  ByteUnit fmt_dual_mapping_size_limit = format_byte_quantity(VirtMem::dual_mapping_size_limit());
-
-  if (large_page_size == 0u) {
-    memcpy(fmt_large_page_size.unit, "(N/A)", 6);
-  }
+  FormattedSize fmt_physical_memory_size = format_size(limits.physical_memory_size);
+  FormattedSize fmt_address_space_limit = format_size(limits.address_space_limit);
+  FormattedSize fmt_file_size_limit = format_size(limits.file_size_limit);
+  FormattedSize fmt_dual_mapping_size_limit = format_size(VirtMem::dual_mapping_size_limit());
 
   if (fmt_physical_memory_size.value == SIZE_MAX) {
     memcpy(fmt_physical_memory_size.unit, "(MAX)", 6);
@@ -176,29 +170,54 @@ static void print_virt_mem_info_and_test_execution() noexcept {
     memcpy(fmt_dual_mapping_size_limit.unit, "(MAX)", 6);
   }
 
-  printf("Page/LargePage Info:\n");
-  printf("  Page size               : %zu %s\n", fmt_page_size.value, fmt_page_size.unit);
-  printf("  Large page size         : %zu %s\n", fmt_large_page_size.value, fmt_large_page_size.unit);
+  printf("Page Info:\n");
+
+  FormattedSize fmt_page_size = format_size(VirtMem::info().page_size);
+  printf("  Regular page size         : %zu %s\n", fmt_page_size.value, fmt_page_size.unit);
+
+  size_t huge_page_sizes = VirtMem::huge_page_sizes();
+  size_t huge_page_sizes_count = 0u;
+
+  if (huge_page_sizes != 0u) {
+    for (size_t hp = 4096; hp != 0; hp <<= 1) {
+      if (huge_page_sizes & hp) {
+        huge_page_sizes_count++;
+        FormattedSize formatted = format_size(hp);
+        printf("  Huge page size (%zu)        : %zu %s\n", huge_page_sizes_count, formatted.value, formatted.unit);
+      }
+    }
+  }
+  else {
+    printf("  Huge page size            : N/A\n");
+  }
+
+  if (transparent_huge_page_size != 0u) {
+    FormattedSize formatted = format_size(transparent_huge_page_size);
+    printf("  Transparent huge page size: %zu %s\n", formatted.value, formatted.unit);
+  }
+  else {
+    printf("  Transparent huge page size: N/A\n");
+  }
   printf("\n");
 
   printf("Virtual Memory Limits:\n");
-  printf("  Physical memory size    : %zu %s\n", fmt_physical_memory_size.value, fmt_physical_memory_size.unit);
-  printf("  Address space limit     : %zu %s\n", fmt_address_space_limit.value, fmt_address_space_limit.unit);
-  printf("  File size limit         : %zu %s\n", fmt_file_size_limit.value, fmt_file_size_limit.unit);
-  printf("  Dual-mapping size limit : %zu %s\n", fmt_dual_mapping_size_limit.value, fmt_dual_mapping_size_limit.unit);
+  printf("  Physical memory size      : %zu %s\n", fmt_physical_memory_size.value, fmt_physical_memory_size.unit);
+  printf("  Address space limit       : %zu %s\n", fmt_address_space_limit.value, fmt_address_space_limit.unit);
+  printf("  File size limit           : %zu %s\n", fmt_file_size_limit.value, fmt_file_size_limit.unit);
+  printf("  Dual-mapping size limit   : %zu %s\n", fmt_dual_mapping_size_limit.value, fmt_dual_mapping_size_limit.unit);
   printf("\n");
 
   printf("Hardened Environment Info:\n");
-  printf("  Hardening was detected  : %s\n", stringify_bool(rti.has_flag(HardenedRuntimeFlags::kEnabled    )));
-  printf("  MAP_JIT is available    : %s\n", stringify_bool(rti.has_flag(HardenedRuntimeFlags::kMapJit     )));
-  printf("  DualMapping is available: %s\n", stringify_bool(rti.has_flag(HardenedRuntimeFlags::kDualMapping)));
-  printf("  Pointer authentication  : %s\n", stringify_bool(rti.has_flag(HardenedRuntimeFlags::kPtrAuth    )));
+  printf("  Hardening was detected    : %s\n", stringify_bool(rti.has_flag(HardenedRuntimeFlags::kEnabled    )));
+  printf("  MAP_JIT is available      : %s\n", stringify_bool(rti.has_flag(HardenedRuntimeFlags::kMapJit     )));
+  printf("  DualMapping is available  : %s\n", stringify_bool(rti.has_flag(HardenedRuntimeFlags::kDualMapping)));
+  printf("  Pointer authentication    : %s\n", stringify_bool(rti.has_flag(HardenedRuntimeFlags::kPtrAuth    )));
   printf("\n");
 
   auto test_rwx_alloc = [&](size_t alloc_size, MemoryFlags flags, const char* flags_string) noexcept {
     void* ptr = nullptr;
     Error result = VirtMem::alloc(&ptr, alloc_size, flags | MemoryFlags::kAccessRWX);
-    printf("  Alloc virt memory (RWX) : %s (alloc_size=%zu, flags=%s)\n", stringify_result(result), alloc_size, flags_string);
+    printf("  Alloc virt memory (RWX)   : %s (alloc_size=%zu, flags=%s)\n", stringify_result(result), alloc_size, flags_string);
 
     if (result == Error::kOk) {
 #if defined(TEST_ENVIRONMENT_HAS_JIT)
@@ -212,14 +231,14 @@ static void print_virt_mem_info_and_test_execution() noexcept {
 #endif // TEST_ENVIRONMENT_HAS_JIT
 
       result = VirtMem::release(ptr, alloc_size);
-      printf("  Release virt memory     : %s\n", stringify_result(result));
+      printf("  Release virt memory       : %s\n", stringify_result(result));
     }
   };
 
   auto test_rw_rx_flip_alloc = [&](size_t alloc_size, MemoryFlags flags, const char* flags_string) noexcept {
     void* ptr = nullptr;
     Error result = VirtMem::alloc(&ptr, alloc_size, flags | MemoryFlags::kAccessRW | MemoryFlags::kMMapMaxAccessRWX);
-    printf("  Alloc virt memory (RW)  : %s (alloc_size=%zu bytes, flags=%s)\n", stringify_result(result), alloc_size, flags_string);
+    printf("  Alloc virt memory (RW)    : %s (alloc_size=%zu bytes, flags=%s)\n", stringify_result(result), alloc_size, flags_string);
 
     if (result == Error::kOk) {
 #if defined(TEST_ENVIRONMENT_HAS_JIT)
@@ -228,7 +247,7 @@ static void print_virt_mem_info_and_test_execution() noexcept {
 #endif // TEST_ENVIRONMENT_HAS_JIT
 
       result = VirtMem::protect(ptr, alloc_size, MemoryFlags::kAccessRX);
-      printf("  Protect virt memory (RX): %s\n", stringify_result(result));
+      printf("  Protect virt memory (RX)  : %s\n", stringify_result(result));
 
 #if defined(TEST_ENVIRONMENT_HAS_JIT)
       if (func_size) {
@@ -238,10 +257,10 @@ static void print_virt_mem_info_and_test_execution() noexcept {
 #endif // TEST_ENVIRONMENT_HAS_JIT
 
       result = VirtMem::protect(ptr, alloc_size, MemoryFlags::kAccessRW);
-      printf("  Protect virt memory (RW): %s\n", stringify_result(result));
+      printf("  Protect virt memory (RW)  : %s\n", stringify_result(result));
 
       result = VirtMem::release(ptr, alloc_size);
-      printf("  Release virt memory (RW): %s\n", stringify_result(result));
+      printf("  Release virt memory (RW)  : %s\n", stringify_result(result));
     }
   };
 
@@ -251,9 +270,9 @@ static void print_virt_mem_info_and_test_execution() noexcept {
     printf("\n");
   }
 
-  if (!rti.has_flag(HardenedRuntimeFlags::kEnabled) && large_page_size != 0u) {
-    printf("Virtual Memory Allocation (RWX | LargePages):\n");
-    test_rwx_alloc(large_page_size, MemoryFlags::kMMapLargePages, "kAccessRWX|kMMapLargePages");
+  if (!rti.has_flag(HardenedRuntimeFlags::kEnabled) && huge_page_size != 0u) {
+    printf("Virtual Memory Allocation (RWX | HugePages):\n");
+    test_rwx_alloc(huge_page_size, MemoryFlags::kMMapHugePages, "kAccessRWX|kMMapHugePages");
     printf("\n");
   }
 
@@ -263,9 +282,9 @@ static void print_virt_mem_info_and_test_execution() noexcept {
     printf("\n");
   }
 
-  if (large_page_size != 0u) {
-    printf("Virtual Memory Allocation (Flipping Permissions RW<->RX | LargePages):\n");
-    test_rw_rx_flip_alloc(large_page_size, MemoryFlags::kMMapLargePages, "kAccessRW|kMMapMaxAccessRWX|kMMapLargePages");
+  if (huge_page_size != 0u) {
+    printf("Virtual Memory Allocation (Flipping Permissions RW<->RX | HugePages):\n");
+    test_rw_rx_flip_alloc(huge_page_size, MemoryFlags::kMMapHugePages, "kAccessRW|kMMapMaxAccessRWX|kMMapHugePages");
     printf("\n");
   }
 
@@ -305,7 +324,7 @@ static void print_virt_mem_info_and_test_execution() noexcept {
   auto test_dual_mapping = [&](size_t alloc_size, MemoryFlags flags, const char* flags_string) noexcept {
     VirtMem::DualMapping dm {};
     Error result = VirtMem::alloc_dual_mapping(Out(dm), alloc_size, flags | MemoryFlags::kAccessRWX);
-    printf("  Alloc dual mem (RW+RX)  : %s (alloc_size=%zu flags=%s)\n", stringify_result(result), alloc_size, flags_string);
+    printf("  Alloc dual mem (RW+RX)    : %s (alloc_size=%zu flags=%s)\n", stringify_result(result), alloc_size, flags_string);
 
     if (result == Error::kOk) {
 #if defined(TEST_ENVIRONMENT_HAS_JIT)
@@ -317,7 +336,7 @@ static void print_virt_mem_info_and_test_execution() noexcept {
 #endif // TEST_ENVIRONMENT_HAS_JIT
 
       result = VirtMem::release_dual_mapping(dm, alloc_size);
-      printf("  Release dual mem (RW+RX): %s\n", stringify_result(result));
+      printf("  Release dual mem (RW+RX)  : %s\n", stringify_result(result));
     }
   };
 
@@ -327,9 +346,9 @@ static void print_virt_mem_info_and_test_execution() noexcept {
     printf("\n");
   }
 
-  if (rti.has_flag(HardenedRuntimeFlags::kDualMapping) && large_page_size != 0u) {
-    printf("Virtual Memory Allocation (DualMapping | LargePages):\n");
-    test_dual_mapping(large_page_size, MemoryFlags::kMMapLargePages, "kAccessRWX|kMMapLargePages");
+  if (rti.has_flag(HardenedRuntimeFlags::kDualMapping) && huge_page_size != 0u) {
+    printf("Virtual Memory Allocation (DualMapping | HugePages):\n");
+    test_dual_mapping(huge_page_size, MemoryFlags::kMMapHugePages, "kAccessRWX|kMMapHugePages");
     printf("\n");
   }
 }
@@ -342,7 +361,7 @@ static void print_jit_runtime_info_and_test_execution_with_params(const JitAlloc
   CodeHolder code;
 
   Error result = code.init(rt.environment());
-  printf("  CodeHolder init result  : %s\n", stringify_result(result));
+  printf("  CodeHolder init result    : %s\n", stringify_result(result));
 
   if (result != Error::kOk) {
     return;
@@ -352,14 +371,14 @@ static void print_jit_runtime_info_and_test_execution_with_params(const JitAlloc
   VoidFunc fn;
 
   result = rt.add(&fn, &code);
-  printf("  Runtime.add() result    : %s\n", stringify_result(result));
+  printf("  Runtime.add() result      : %s\n", stringify_result(result));
 
   if (result == Error::kOk) {
     // NOTE: JitRuntime provides an already authenticated function pointer, so don't sign it again.
     invoke_void_function((void*)fn);
 
     result = rt.release(fn);
-    printf("  Runtime.release() result: %s\n", stringify_result(result));
+    printf("  Runtime.release() result  : %s\n", stringify_result(result));
   }
 
   printf("\n");
@@ -368,11 +387,10 @@ static void print_jit_runtime_info_and_test_execution_with_params(const JitAlloc
 static void print_jit_runtime_info_and_test_execution() noexcept {
   print_jit_runtime_info_and_test_execution_with_params(nullptr, "Default");
 
-  if (VirtMem::large_page_size()) {
+  if (VirtMem::huge_page_size()) {
     JitAllocator::CreateParams p{};
-    p.options = JitAllocatorOptions::kUseLargePages;
-
-    print_jit_runtime_info_and_test_execution_with_params(&p, "LargePages");
+    p.options = JitAllocatorOptions::kUseHugePages;
+    print_jit_runtime_info_and_test_execution_with_params(&p, "HugePages");
   }
 }
 #endif // TEST_ENVIRONMENT_HAS_JIT

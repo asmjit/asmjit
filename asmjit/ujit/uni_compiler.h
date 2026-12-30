@@ -156,6 +156,11 @@ public:
   uint64_t _asimd_ext_mask {};
 #endif // ASMJIT_UJIT_AARCH64
 
+  //! Target CPU features.
+  CpuFeatures _features {};
+  //! Optimization flags.
+  CpuHints _cpu_hints {};
+
   //! The behavior of scalar operations (mostly floating point).
   ScalarOpBehavior _scalar_op_behavior {};
   //! The behavior of floating point min/max operation.
@@ -164,11 +169,6 @@ public:
   FMAddOpBehavior _fmadd_op_behavior {};
   //! The behavior of a float-to-int conversion when the float is out of integer range, infinite, or NaN.
   FloatToIntOutsideRangeBehavior _float_to_int_outside_range_behavior {};
-
-  //! Target CPU features.
-  CpuFeatures _features {};
-  //! Optimization flags.
-  CpuHints _cpu_hints {};
 
   //! Number of available vector registers.
   uint32_t _vec_reg_count = 0;
